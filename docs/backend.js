@@ -346,6 +346,8 @@ const BACKEND = (() => {
     if (route === "/api/exposure") return ENGINE.exposure(body.portfolio);
     if (route === "/api/past") return ENGINE.pastValue(body.portfolio);
     if (route === "/api/holding") return ENGINE.holding(body.asset, body.portfolio || {});
+    if (route === "/api/holdings_forecast") return ENGINE.holdingsForecast(body.portfolio);
+    if (route === "/api/holding_forecast") return ENGINE.holdingForecast(body.asset, body.portfolio || {}, body.monthly);
     if (route === "/api/compare") {
       const out = [];
       for (const id of (body.ids || []).slice(0, 6)) {

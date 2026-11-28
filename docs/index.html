@@ -128,7 +128,8 @@
   <header class="page-head">
     <div><h1>Advanced</h1><p class="sub">Details for the curious: full forecast, exposure, single holdings, risk analytics</p></div>
     <div class="tabs" data-tabs="forecast">
-      <button data-tab="projection" class="active">Forecast details</button>
+      <button data-tab="holdings" class="active">Holdings forecast</button>
+      <button data-tab="projection">Forecast details</button>
       <button data-tab="exposure">Exposure</button>
       <button data-tab="detail">Holding detail</button>
       <button data-tab="climate">Market climate</button>
@@ -138,7 +139,20 @@
   </header>
   <p class="note adv-note">Forecast settings (horizon, goal, inflation, crises, market climate) are on the Dashboard.</p>
 
-  <div class="tab" id="tab-forecast-projection">
+  <div class="tab" id="tab-forecast-holdings">
+    <div class="card">
+      <div class="card-head">
+        <div><h2>Forecast for each holding</h2><p class="card-sub" id="hf-sub">each product simulated on its own, with its own monthly plan</p></div>
+        <span class="muted">click a column to sort · click a row for its details</span>
+      </div>
+      <div class="table-wrap"><table class="grid hf-table" id="hf-table"></table></div>
+      <p class="note">Return per year = money-weighted, after tax on gains (and after inflation when "In today's money" is on), from the
+        pessimistic (worse only 1 time in 10) to the optimistic case (better only 1 time in 10). Each holding is simulated alone, so the
+        values don't add up exactly to the portfolio forecast: holdings rarely all do well or badly together.</p>
+    </div>
+  </div>
+
+  <div class="tab" id="tab-forecast-projection" hidden>
     <div class="kpis" id="kpis"></div>
     <div id="warnings"></div>
     <div class="card">

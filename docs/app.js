@@ -70,6 +70,7 @@ function showTab(group, name) {
   $$(`[id^="tab-${group}-"]`).forEach(t => t.hidden = t.id !== `tab-${group}-${name}`);
   setPref("tab-" + group, name);
   if (group === "forecast" && name === "detail") loadDetail();
+  if (group === "forecast" && name === "holdings") loadHoldingsForecast();
   if (group === "forecast" && name === "compare") openCompare();
   redrawVisible();
 }
@@ -369,6 +370,8 @@ async function run() {
     const dates = res.assets.map(a => a.stats && a.stats.last_date).filter(Boolean).sort();
     setStatus(dates.length ? `Prices as of ${fmtDate(dates[dates.length - 1])}` : "Forecast ready");
     runAnalysis(body, my);
+    if (!$("#tab-forecast-holdings").hidden && !$("#page-forecast").hidden) loadHoldingsForecast();
+    else hfData = null;
     refreshHome(body, my);
   } catch (err) {
     if (my === runId) setStatus("Error: " + err.message);
@@ -577,6 +580,11 @@ function renderDetail(a, d) {
     </div>
     ${autoInfo && a.annual_return == null ? `<div class="card"><div class="card-head"><h2>How the expected return is worked out</h2></div><p class="desc" style="margin:0">${esc(autoInfo.note)}</p></div>` : ""}
     ${profileHtml}${climateHtml}`;
+  const fc = document.createElement("div");
+  fc.className = "card"; fc.id = "d-fc";
+  fc.innerHTML = `<div class="card-head"><div><h2>Forecast for this holding</h2><p class="card-sub">on its own, with its monthly plan · after tax</p></div></div><div class="fc-body"></div>`;
+  $("#detail-body").children[0].after(fc);
+  loadHoldingForecast(a);
   if (d.prices) {
     const draw = y => {
       const n = d.prices.dates.length, k = y ? Math.min(n, y * 52 + 1) : n;
@@ -812,6 +820,118 @@ function renderResults(res) {
         <td class="num"><b>${eur.format(a.net_p50)}</b></td><td class="num">${eur.format(a.net_p90)}</td>
         <td class="num">${a.kind === "cash" ? "at source" : eur.format(a.tax_p50)}</td></tr>`;
     }).join("")}</tbody>`;
+}
+
+// ---------------------------------------------------------------- holdings forecast (table)
+let hfData = null, hfSort = { key: "ret50", asc: false }, hfSeq = 0;
+async function loadHoldingsForecast(force) {
+  if (hfData && !force) return renderHoldingsForecast();
+  const seq = ++hfSeq;
+  $("#hf-table").innerHTML = `<tbody><tr><td class="muted">Simulating each holding…</td></tr></tbody>`;
+  try {
+    const r = await api("/api/holdings_forecast", { method: "POST", body: JSON.stringify({ portfolio: cleanPortfolio() }) });
+    if (seq !== hfSeq) return;
+    hfData = r; renderHoldingsForecast();
+  } catch (err) { $("#hf-table").innerHTML = `<tbody><tr><td class="warn">${esc(err.message)}</td></tr></tbody>`; }
+}
+function rangeBar(lo, mid, hi, min, max) {
+  const x = v => Math.max(0, Math.min(100, (v - min) / (max - min || 1) * 100));
+  return `<span class="range"><span class="rb"><i style="left:${x(lo)}%;right:${100 - x(hi)}%"></i><b style="left:calc(${x(mid)}% - 1px)"></b></span></span>`;
+}
+function renderHoldingsForecast() {
+  const d = hfData; if (!d) return;
+  $("#hf-sub").innerHTML = `each product simulated on its own, with its own monthly plan · <b>${horizonText(d.months)}</b>${d.real ? " · in today's money" : ""} · after tax`;
+  const val = (r, k) => ({ name: r.name.toLowerCase(), value: r.value, ret50: r.ret?.p50 ?? -9, ret10: r.ret?.p10 ?? -9, ret90: r.ret?.p90 ?? -9,
+    end: r.net.p50, loss: r.prob_loss, vol: r.vol ?? 0, dd: r.max_dd ?? 0 })[k];
+  const rows = [...d.rows].sort((a, b) => { const x = val(a, hfSort.key), y = val(b, hfSort.key); return (x > y ? 1 : x < y ? -1 : 0) * (hfSort.asc ? 1 : -1); });
+  const all = d.rows.flatMap(r => [r.ret?.p10, r.ret?.p90]).filter(v => v != null && isFinite(v));
+  const min = Math.min(0, ...all), max = Math.max(0.05, ...all);
+  const th = (k, label, num = true) => `<th class="${num ? "num" : ""} ${hfSort.key === k ? "sorted" + (hfSort.asc ? " asc" : "") : ""}" data-sort="${k}">${label}</th>`;
+  $("#hf-table").innerHTML = `<thead><tr>${th("name", "Holding", false)}${th("value", "Value today")}<th class="num">Monthly</th>
+      ${th("ret50", "Return / yr")}<th>Range (pessimistic – optimistic)</th>${th("end", `In ${horizonText(d.months)}`)}
+      ${th("loss", "Chance of loss")}${th("vol", "Volatility")}${th("dd", "Worst fall")}<th>Where the estimate comes from</th></tr></thead>
+    <tbody>${rows.map(r => `<tr data-id="${r.id}">
+      <td>${esc(r.name)}<div class="sym">${KIND_LABEL[r.kind] || r.kind}</div></td>
+      <td class="num">${eur.format(r.value)}</td><td class="num">${r.monthly ? eur.format(r.monthly) : "–"}</td>
+      <td class="num"><b class="${cls(r.ret?.p50)}">${spct(r.ret?.p50)}</b></td>
+      <td>${r.ret?.p10 != null ? `${rangeBar(r.ret.p10, r.ret.p50, r.ret.p90, min, max)} <span class="sym">${spct(r.ret.p10, 0)} … ${spct(r.ret.p90, 0)}</span>` : "–"}</td>
+      <td class="num">${eur.format(r.net.p50)}<div class="sym">put in ${eur.format(r.invested)}</div></td>
+      <td class="num ${r.prob_loss > 0.3 ? "neg" : ""}">${pct(r.prob_loss, 0)}</td>
+      <td class="num">${r.vol != null ? pct(r.vol, 0) : "–"}</td>
+      <td class="num neg">${r.max_dd != null ? pct(r.max_dd, 0) : "–"}</td>
+      <td><div class="src" title="${esc(r.note || "")}">${esc(r.source)}</div></td></tr>`).join("")}</tbody>`;
+  $$("#hf-table th[data-sort]").forEach(h => h.addEventListener("click", () => {
+    const k = h.dataset.sort; hfSort = { key: k, asc: hfSort.key === k ? !hfSort.asc : k === "name" }; renderHoldingsForecast();
+  }));
+  $$("#hf-table tbody tr[data-id]").forEach(tr => tr.addEventListener("click", () => {
+    setPref("detail", tr.dataset.id); $("#detail-select").value = tr.dataset.id; showTab("forecast", "detail");
+  }));
+}
+
+// ---------------------------------------------------------------- holding forecast (detail)
+let fcSeq = 0;
+async function loadHoldingForecast(a, monthly) {
+  const box = $("#d-fc"); if (!box) return;
+  const seq = ++fcSeq;
+  box.querySelector(".fc-body").innerHTML = `<p class="muted">Simulating ${esc(a.name)}…</p>`;
+  try {
+    const f = await api("/api/holding_forecast", { method: "POST", body: JSON.stringify({ asset: { ...a }, portfolio: { settings: portfolio.settings }, monthly }) });
+    if (seq !== fcSeq) return;
+    renderHoldingForecast(a, f);
+  } catch (err) { box.querySelector(".fc-body").innerHTML = `<div class="warn">${esc(err.message)}</div>`; }
+}
+function renderHoldingForecast(a, f) {
+  const s = f.summary, b = f.bands, H = f.months;
+  const steps = [];
+  if (f.history.cagr != null && ["etf", "stock", "crypto"].includes(f.kind))
+    steps.push([`Historical average return${f.history.ext ? ` (with index since ${String(f.history.ext_start).slice(0, 4)})` : ""}`, spct(f.history.cagr)]);
+  if (f.history.ext && f.history.own != null) steps.push(["Its own history only", spct(f.history.own)]);
+  if (f.auto && f.auto.annual_return != null) steps.push(["Expected return worked out by the app", spct(f.auto.annual_return)]);
+  if (f.climate_tilt != null) steps.push(["Market climate, next 12 months", pp(f.climate_tilt)]);
+  if (["etf"].includes(f.kind)) steps.push(["Fund costs (TER)", "already in the price"]);
+  steps.push(["Tax on gains when you sell", pct(f.tax_rate, 1)]);
+  if (f.real) steps.push(["Inflation", `${pct(s.inflation_now)} now, then 2%`]);
+  steps.push(["Most likely return / yr, after all that", spct(s.ret?.p50)]);
+  const box = $("#d-fc");
+  box.querySelector(".fc-body").innerHTML = `
+    <div class="fc-grid">
+      <div>
+        <div class="chart" id="d-fc-chart"></div>
+        <div class="legend" style="margin-top:6px"><span><i class="sw line-med"></i>Most likely</span><span><i class="sw band-in"></i>Likely range</span>
+          <span><i class="sw band-out"></i>9 times out of 10</span><span><i class="sw line-inv"></i>Put in</span>${f.past ? `<span><i class="sw" style="height:3px;background:var(--muted)"></i>Its past (real prices)</span>` : ""}</div>
+        <div class="pg-row">${f.p_gain.map(g => `<div><small>In gain after ${g.years} ${g.years === 1 ? "year" : "years"}</small><b class="${g.p >= .5 ? "pos" : "neg"}">${pct(g.p, 0)}</b></div>`).join("")}</div>
+      </div>
+      <div>
+        <div class="facts" style="grid-template-columns:1fr 1fr">
+          <div><small>Most likely in ${horizonText(H)}</small><b>${eur.format(s.net.p50)}</b></div>
+          <div><small>Put in by then</small><b>${eur.format(s.invested)}</b></div>
+          <div><small>Pessimistic</small><b>${eur.format(s.net.p10)}</b></div>
+          <div><small>Optimistic</small><b>${eur.format(s.net.p90)}</b></div>
+          <div><small>Return / yr (most likely)</small><b class="${cls(s.ret?.p50)}">${spct(s.ret?.p50)}</b></div>
+          <div><small>Range / yr</small><b>${spct(s.ret?.p10, 0)} … ${spct(s.ret?.p90, 0)}</b></div>
+        </div>
+        <h3 style="margin-top:14px">How the expected return is built</h3>
+        <ul class="steps">${steps.map(([l, v]) => `<li><span>${esc(l)}</span><span>${v}</span></li>`).join("")}</ul>
+        <p class="note" style="margin-top:6px">Source: ${esc(f.source)}${f.real ? " · amounts in today's money" : ""}.</p>
+        <div class="whatif">What if I put <input type="number" min="0" step="10" id="d-fc-monthly" value="${+f.monthly || 0}"> € a month in it?
+          <button class="ghost small" id="d-fc-go">Try</button></div>
+      </div>
+    </div>`;
+  // chart: its past (scaled to today's value) then the forecast fan
+  const pastN = f.past ? f.past.dates.length - 1 : 0;
+  const labels = [...(f.past ? f.past.dates.slice(0, -1) : []), ...f.dates];
+  const pad = arr => [...new Array(pastN).fill(null), ...arr];
+  const bandPad = arr => [...new Array(pastN).fill(arr[0]), ...arr];
+  lineChart($("#d-fc-chart"), {
+    labels, xfmt: mon, yfmt: compactEur, minY: 0,
+    bands: [{ lo: bandPad(b.p10), hi: bandPad(b.p90), fill: "var(--accent-soft)" }, { lo: bandPad(b.p25), hi: bandPad(b.p75), fill: "var(--accent-mid)", opacity: .7 }],
+    series: [{ values: pad(b.p50), color: "var(--accent)", width: 2.4 }, { values: pad(f.invested), color: "var(--muted)", width: 1.3, dash: "5 4" },
+      ...(f.past ? [{ values: [...f.past.values, ...new Array(f.dates.length - 1).fill(null)], color: "var(--muted)", width: 2 }] : [])],
+    tip: i => i < pastN ? `<b>${mon(labels[i])}</b><br>Its value then: ${eur.format(f.past.values[i])}`
+      : `<b>${mon(labels[i])}</b><br>Most likely ${eur.format(b.p50[i - pastN])}<br>Range ${compactEur(b.p10[i - pastN])} – ${compactEur(b.p90[i - pastN])}<br>Put in ${eur.format(f.invested[i - pastN])}`,
+  });
+  $("#d-fc-go").addEventListener("click", () => loadHoldingForecast(a, Math.max(0, numOrNull($("#d-fc-monthly").value) || 0)));
+  $("#d-fc-monthly").addEventListener("keydown", e => { if (e.key === "Enter") $("#d-fc-go").click(); });
 }
 
 // ---------------------------------------------------------------- climate

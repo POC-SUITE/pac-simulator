@@ -373,6 +373,30 @@ dialog label { display: grid; gap: 5px; font-size: 12px; font-weight: 600; color
 .donut-col { flex-direction: column; }
 .donut-col .donut-legend { width: 100%; }
 #perf-note { display: grid; gap: 3px; }
+/* holdings forecast */
+.hf-table th[data-sort] { cursor: pointer; user-select: none; }
+.hf-table th[data-sort]:hover { color: var(--ink); }
+.hf-table th.sorted::after { content: " ▾"; }
+.hf-table th.sorted.asc::after { content: " ▴"; }
+.hf-table tbody tr { cursor: pointer; }
+.hf-table tbody tr:hover td { background: var(--panel-2); }
+.range { display: inline-flex; align-items: center; gap: 6px; }
+.range .rb { position: relative; width: 90px; height: 8px; border-radius: 8px; background: var(--line-soft); }
+.range .rb i { position: absolute; top: 0; bottom: 0; border-radius: 8px; background: var(--accent-mid); }
+.range .rb b { position: absolute; top: -2px; width: 3px; height: 12px; border-radius: 2px; background: var(--accent); }
+.src { color: var(--muted); font-size: 11.5px; max-width: 240px; white-space: normal; }
+.fc-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 1000px) { .fc-grid { grid-template-columns: 1fr; } }
+.pg-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+.pg-row div { background: var(--panel-2); border-radius: 10px; padding: 8px 10px; text-align: center; }
+.pg-row small { display: block; color: var(--muted); font-size: 11.5px; }
+.pg-row b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.steps { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.steps li { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line-soft); padding: 5px 0; }
+.steps li span:last-child { font-weight: 650; font-variant-numeric: tabular-nums; text-align: right; }
+.whatif { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; font-size: 13px; }
+.whatif input { width: 90px; text-align: right; }
+
 /* My PAC */
 .pac-total { font-size: 15px; }
 .pac-split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; margin-bottom: 12px; }

@@ -171,7 +171,7 @@ const ENGINE = (() => {
   function sim(pf, climateOn) {
     const st = pf.settings || {};
     const H = Math.max(1, parseInt(st.months || 36));
-    const S = Math.min(+(st.sims || 10000), /Mobi|Android|iPhone/i.test(navigator.userAgent) ? 4000 : 10000);
+    const S = Math.min(+(st.sims || 10000), /Mobi|Android|iPhone/i.test(navigator.userAgent) ? 4000 : 10000, +(st._maxSims || 1e9));
     const block = +(st.block || 12), target = st.target ? +st.target : null;
     const extend = st.extend_history !== false;
     const rand = rng(st.seed || 42);
@@ -290,6 +290,9 @@ const ENGINE = (() => {
     }
     const lastNet = Float64Array.from(netTot.subarray(H * S)).sort();
     const nominalP50 = pctSorted(lastNet, 50);
+    const nominal = { p10: pctSorted(lastNet, 10), p50: nominalP50, p90: pctSorted(lastNet, 90) };
+    const pGain = new Array(N);
+    for (let t = 0; t <= H; t++) { let k = 0; const o = t * S, inv = invested[t]; for (let s2 = 0; s2 < S; s2++) if (netTot[o + s2] >= inv) k++; pGain[t] = k / S; }
     if (defl) for (let t = 0; t <= H; t++) { const o = t * S; for (let s = 0; s < S; s++) { netTot[o + s] /= defl[t]; grossTot[o + s] /= defl[t]; } det[t] /= defl[t]; }
 
     const bands = {}; PCTS.forEach(p => { bands["p" + p] = new Array(N); });
@@ -314,10 +317,13 @@ const ENGINE = (() => {
     const v0 = assets.reduce((t, a) => t + (+a.value || 0), 0), cTot = assets.reduce((t, a) => t + (+a.monthly || 0), 0);
     const irrNom = irr(v0, cTot, H, nominalP50);
     summary.irr_nominal_p50 = irrNom;
+    summary.net_nominal = nominal;
+    const toReal = r => (r != null && defl ? (1 + r) / (1 + infl) - 1 : r);
+    summary.ret = { p10: toReal(irr(v0, cTot, H, nominal.p10)), p50: toReal(irrNom), p90: toReal(irr(v0, cTot, H, nominal.p90)) };
     summary.irr_p50 = irrNom != null && defl ? (1 + irrNom) / (1 + infl) - 1 : irrNom;
     return {
       dates: Array.from({ length: N }, (_, i) => mStr(startIdx + i)), bands,
-      invested: Array.from(invested, v => +v.toFixed(2)), deterministic: Array.from(det, v => +v.toFixed(2)),
+      invested: Array.from(invested, v => +v.toFixed(2)), deterministic: Array.from(det, v => +v.toFixed(2)), p_gain: pGain,
       summary, assets: perAsset, warnings,
       symbols: Object.fromEntries(perAsset.filter(x => PRICED.has(x.kind) && x.symbol).map(x => [x.id, x.symbol])),
       auto, climate: climateOn ? perAsset.filter(x => clim[x.id]).map(x => ({ id: x.id, name: x.name, symbol: x.symbol, ...clim[x.id] })) : null,
@@ -330,6 +336,61 @@ const ENGINE = (() => {
     let lo = -0.5, hi = 0.5, mid = 0;
     for (let i = 0; i < 200; i++) { mid = (lo + hi) / 2; if (fv(mid) < fin) lo = mid; else hi = mid; }
     return Math.pow(1 + mid, 12) - 1;
+  }
+
+  // ------------------------------------------------------------ per-holding forecasts
+  function sourceOf(a, r) {
+    const x = r.assets[0] || {}, auto = x.auto;
+    if (auto) return { listed_pe: "Listed private equity (no public price for private funds)", ytm: "Yield to maturity of the bond",
+      distressed: "Bond priced like a default", ecb: "ECB deposit rate", fallback: "Prudent assumption (data missing)" }[auto.method] || "Automatic";
+    if (!PRICED.has(x.kind)) return "Return set by you";
+    if ((r.warnings || []).some(w => /stand-in/.test(w))) return "Index stand-in (not in the data pack yet)";
+    const st = x.stats || {};
+    if (st.proxies && st.proxies.length && st.ext_start) return `Real history since ${String(st.start || "").slice(0, 4)}, index since ${String(st.ext_start).slice(0, 4)}`;
+    return `Real history since ${String(st.start || "").slice(0, 4)}`;
+  }
+  function holdingsForecast(pf) {
+    const st = { ...(pf.settings || {}), _maxSims: 3000 };
+    const H = Math.max(1, parseInt(st.months || 36));
+    const rows = [];
+    for (const a of (pf.assets || []).filter(x => x.enabled !== false)) {
+      if (!(+a.value > 0) && !(+a.monthly > 0)) continue;
+      let r;
+      try { r = simulate({ settings: st, assets: [a] }); } catch (e) { continue; }
+      const s = r.summary, x = r.assets[0] || {}, stt = x.stats || {};
+      const vol = PRICED.has(x.kind) ? (stt.vol_ext ?? stt.vol ?? null) : (r.auto[a.id]?.volatility ?? (+a.volatility || 0));
+      rows.push({ id: a.id, name: a.name, kind: a.kind, value: +a.value || 0, monthly: +a.monthly || 0, invested: s.invested,
+        net: s.net, ret: s.ret, prob_loss: s.prob_loss, vol, max_dd: PRICED.has(x.kind) ? (stt.dd_ext ?? stt.max_drawdown ?? null) : null,
+        source: sourceOf(a, r), note: x.auto?.note || null, real: s.real_terms, months: H });
+    }
+    return { months: H, real: rows.length ? rows[0].real : false, rows };
+  }
+  function holdingForecast(a, pf, monthly) {
+    const base = { ...(pf.settings || {}), _maxSims: 5000 };
+    const H = Math.max(1, parseInt(base.months || 36));
+    const asset = { ...a, monthly: monthly != null ? monthly : a.monthly };
+    const r = simulate({ settings: base, assets: [asset] });
+    const long = H >= 120 ? r : simulate({ settings: { ...base, months: 120, climate: false }, assets: [asset] });
+    const s = r.summary, x = r.assets[0] || {}, stt = x.stats || {};
+    const clim = (r.climate || [])[0] || null;
+    const p = long.p_gain;
+    // past value of the position (real prices), to join the forecast fan
+    let past = null;
+    const ins = PRICED.has(a.kind) ? inst(a) : null;
+    if (ins && ins.m && ins.m.p.length > 1 && (+a.value || 0) > 0) {
+      const yrs = Math.min(Math.max(1, Math.round(H / 12)), 10), last = ins.m.p[ins.m.p.length - 1];
+      const m0 = mIdx(ins.m.start), n = ins.m.p.length, k = Math.min(n, yrs * 12 + 1);
+      past = { dates: [], values: [] };
+      for (let i = n - k; i < n; i++) { past.dates.push(mStr(m0 + i)); past.values.push(+((+a.value) * ins.m.p[i] / last).toFixed(2)); }
+    }
+    return {
+      months: H, dates: r.dates, bands: r.bands, invested: r.invested, summary: s, real: s.real_terms,
+      p_gain: [1, 3, 5, 10].map(y => ({ years: y, p: p[Math.min(y * 12, p.length - 1)] })),
+      past, source: sourceOf(asset, r), auto: x.auto, tax_rate: x.tax_rate, kind: x.kind,
+      history: { cagr: stt.cagr_ext ?? stt.cagr_full ?? null, own: stt.cagr_full ?? null, ext: stt.cagr_ext != null, start: stt.start, ext_start: stt.ext_start,
+        vol: stt.vol_ext ?? stt.vol ?? null },
+      climate_tilt: clim ? clim.tilt_12m : null, monthly: +asset.monthly || 0,
+    };
   }
 
   // ------------------------------------------------------------ past performance (real prices only)
@@ -570,5 +631,5 @@ const ENGINE = (() => {
     throw new Error("Not in the data pack yet: it will be simulated with a similar index. Ask to add it (builder/instruments.txt on GitHub) to use its real history.");
   }
 
-  return { load, pack, simulate, pastValue, analyze, exposure, holding, search, resolve, prepare, PRICED };
+  return { load, pack, simulate, pastValue, analyze, exposure, holding, holdingsForecast, holdingForecast, search, resolve, prepare, PRICED };
 })();
