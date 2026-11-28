@@ -137,16 +137,69 @@ def _figi_candidates(isin):
     return out
 
 
-def _fred(series_id):
-    """Serie storica dalla Federal Reserve (FRED), CSV pubblico senza chiave."""
-    r = requests.get("https://fred.stlouisfed.org/graph/fredgraph.csv",
-                     params={"id": series_id}, headers=_HEADERS, timeout=30)
-    if r.status_code != 200:
-        return None
+def _fred_csv(series_id):
+    for attempt in range(2):
+        try:
+            r = requests.get("https://fred.stlouisfed.org/graph/fredgraph.csv",
+                             params={"id": series_id}, headers=_HEADERS, timeout=25)
+            if r.status_code == 200 and "," in r.text[:200]:
+                df = pd.read_csv(io.StringIO(r.text))
+                s = pd.Series(pd.to_numeric(df.iloc[:, 1], errors="coerce").values,
+                              index=pd.to_datetime(df.iloc[:, 0])).dropna()
+                if len(s):
+                    return s
+        except (requests.RequestException, ValueError):
+            pass
+        time.sleep(3 * (attempt + 1))
+    return None
+
+
+def _ecb(key):
+    """Series from the ECB data portal (CSV, no key)."""
+    r = requests.get(f"https://data-api.ecb.europa.eu/service/data/{key}",
+                     params={"format": "csvdata"}, headers=_HEADERS, timeout=60)
     df = pd.read_csv(io.StringIO(r.text))
-    s = pd.Series(pd.to_numeric(df.iloc[:, 1], errors="coerce").values,
-                  index=pd.to_datetime(df.iloc[:, 0])).dropna()
-    return (s, {"currency": None, "name": series_id}) if len(s) else None
+    return pd.Series(pd.to_numeric(df["OBS_VALUE"], errors="coerce").values,
+                     index=pd.to_datetime(df["TIME_PERIOD"])).dropna()
+
+
+def _eurostat_hicp_index():
+    r = requests.get("https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_midx",
+                     params={"geo": "EA", "coicop": "CP00", "unit": "I15"}, headers=_HEADERS, timeout=60)
+    j = r.json()
+    inv = {i: k for k, i in j["dimension"]["time"]["category"]["index"].items()}
+    vals = {pd.Timestamp(inv[int(k)] + "-01"): v for k, v in j["value"].items()}
+    return pd.Series(vals).sort_index()
+
+
+def _yahoo_close(symbol):
+    got = _chart(symbol)
+    return got[0] if got else None
+
+
+_STATIC = Path(__file__).resolve().parent / "static"
+# FRED is not always reachable from cloud servers (e.g. GitHub Actions): official alternatives
+_FALLBACK = {
+    "DEXUSEU": lambda: _ecb("EXR/D.USD.EUR.SP00.A"),                       # USD per EUR, daily
+    "ECBDFR": lambda: _ecb("FM/D.U2.EUR.4F.KR.DFR.LEV"),                   # ECB deposit rate, %
+    "IRLTLT01DEM156N": lambda: _ecb("IRS/M.DE.L.L40.CI.0000.EUR.N.Z"),     # German long-term yield, %
+    "DGS30": lambda: _yahoo_close("^TYX"),                                 # US 30-year yield, %
+    "CP0000EZ19M086NEST": _eurostat_hicp_index,                            # euro-area price index
+    "EXGEUS": lambda: pd.read_csv(_STATIC / "EXGEUS.csv", index_col=0, parse_dates=True).iloc[:, 0],  # D-Mark (fixed)
+}
+
+
+def _fred(series_id):
+    """Series from the Federal Reserve (FRED); official fallbacks if FRED doesn't answer."""
+    s = _fred_csv(series_id)
+    if s is None and series_id in _FALLBACK:
+        try:
+            s = _FALLBACK[series_id]()
+            print(f"  FRED {series_id} unavailable: used the fallback source")
+        except Exception as e:
+            print(f"  FRED {series_id} and its fallback failed: {e}")
+            s = None
+    return (s.dropna(), {"currency": None, "name": series_id}) if s is not None and len(s) else None
 
 
 def usd_per_eur_monthly():

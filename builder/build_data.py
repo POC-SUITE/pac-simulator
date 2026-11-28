@@ -168,10 +168,29 @@ def main():
     pe["r"], pe["ext_start"] = [r5(v) for v in ext.values], month(ext.index[0])
     pack["standins"]["private"] = pe
 
-    e, i = autoreturns.ecb_deposit_rate(), autoreturns.inflation()
-    pack["globals"] = {"ecb_rate": e and e["rate"], "ecb_date": e and e["date"],
-                       "inflation": i and i["rate"], "inflation_date": i and i["date"],
-                       "gov_usd": autoreturns.gov_yield("USD"), "gov_eur": autoreturns.gov_yield("EUR")}
+    def safe(fn, *a):
+        try:
+            return fn(*a)
+        except Exception as ex:
+            print("  global failed:", fn.__name__, ex)
+            return None
+    e, i = safe(autoreturns.ecb_deposit_rate), safe(autoreturns.inflation)
+    g = {"ecb_rate": e and e["rate"], "ecb_date": e and e["date"],
+         "inflation": i and i["rate"], "inflation_date": i and i["date"],
+         "gov_usd": safe(autoreturns.gov_yield, "USD"), "gov_eur": safe(autoreturns.gov_yield, "EUR")}
+    # never go backwards: keep the published value if today's source is missing or older
+    try:
+        prev = json.loads(OUT.read_text(encoding="utf-8")).get("globals", {})
+    except Exception:
+        prev = {}
+    for k in ("ecb_rate", "gov_usd", "gov_eur"):
+        if g[k] is None:
+            g[k] = prev.get(k)
+    if g["ecb_rate"] == prev.get("ecb_rate") and not g["ecb_date"]:
+        g["ecb_date"] = prev.get("ecb_date")
+    if prev.get("inflation") is not None and (g["inflation"] is None or (g["inflation_date"] or "") < (prev.get("inflation_date") or "")):
+        g["inflation"], g["inflation_date"] = prev["inflation"], prev.get("inflation_date")
+    pack["globals"] = g
     pack["catalog"] = [[k, v["symbol"], v["name"], v["kind"]] for k, v in pack["instruments"].items()]
     expected = len(seed) + len([k for k in extra if k not in pack["bonds"]])
     if len(pack["instruments"]) < 0.7 * expected:
