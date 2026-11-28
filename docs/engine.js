@@ -36,7 +36,8 @@ const ENGINE = (() => {
   // opened by double-click (file://) the page can't read files next to it: use the published copy
   const SITE_DATA = "https://poc-suite.github.io/pac-simulator/data/market.json";
   let loading = null;
-  async function load(url = location.protocol === "file:" ? SITE_DATA : "data/market.json") {
+  const dataUrl = () => location.protocol === "file:" ? SITE_DATA : new URL("data/market.json", location.href).href;
+  async function load(url = dataUrl()) {
     if (PACK) return PACK;
     if (loading) return loading;
     loading = loadNow(url);
@@ -163,7 +164,8 @@ const ENGINE = (() => {
   // ------------------------------------------------------------ simulation
   function simulate(pf) {
     if (!(pf.settings || {}).climate) return sim(pf, false);
-    const res = sim(pf, true), base = sim(pf, false);
+    // the run without climate is only a reference line: fewer scenarios are enough
+    const res = sim(pf, true), base = sim({ ...pf, settings: { ...pf.settings, _maxSims: Math.min(+(pf.settings._maxSims || 1e9), 3000) } }, false);
     res.baseline = { summary: base.summary, p50: base.bands.p50 };
     return res;
   }
@@ -239,7 +241,7 @@ const ENGINE = (() => {
       const hasTax = a.tax != null && a.tax !== "" && kind !== "cash";
       let rateTax = hasTax ? +a.tax : (origKind[a.id] === "crypto" ? TAX_CRYPTO : taxRate(a.gov_share));
       const override = a.annual_return == null || a.annual_return === "" ? null : +a.annual_return;
-      let detM, monthlyTax = 0, sampler;
+      let detM, monthlyTax = 0, sampler, step = null;
 
       if (PRICED.has(kind)) {
         const s = series[a.id], off = s.start - gStart, len = s.r.length;
@@ -253,12 +255,33 @@ const ENGINE = (() => {
         else { shr = shrinkOf(s.r); shiftOv = shr.target / 12 - muS; }
         let cp = null;
         if (climateOn && s.x && s.x.climate) { cp = climatePaths(s.x.climate, H); clim[a.id] = s.x.climate; }
-        sampler = (t, sIdx) => {
-          let m = idx[t * S + sIdx] - off;
-          if (m < 0 || m >= len) m = Math.floor(rand() * len);  // month before/after its history: a random month of its own
-          let l = lr[m] + shiftOv;
-          if (cp) l = muS + shiftOv + (l - muS - shiftOv) * cp.volF[t] + cp.shift[t];
-          return Math.expm1(l);
+        // growth factor of each month of its history, computed once (the hot loop is then a lookup)
+        const lrS = new Float64Array(len), F = new Float64Array(len), ctr = muS + shiftOv;
+        for (let m = 0; m < len; m++) { lrS[m] = lr[m] + shiftOv; F[m] = Math.exp(lrS[m]); }
+        step = (t, o0, o1) => {
+          if (!cp) {
+            for (let s = 0; s < S; s++) {
+              let m = idx[o0 + s] - off;
+              if (m < 0 || m >= len) m = (rand() * len) | 0;   // month before/after its history: a random month of its own
+              V[o1 + s] = V[o0 + s] * F[m] + c;
+            }
+          } else {
+            const vf = cp.volF[t], sh = cp.shift[t];
+            if (Math.abs(vf - 1) < 1e-4) {                     // volatility back to normal: only the shift is left
+              const k = Math.exp(sh);
+              for (let s = 0; s < S; s++) {
+                let m = idx[o0 + s] - off;
+                if (m < 0 || m >= len) m = (rand() * len) | 0;
+                V[o1 + s] = V[o0 + s] * F[m] * k + c;
+              }
+              return;
+            }
+            for (let s = 0; s < S; s++) {
+              let m = idx[o0 + s] - off;
+              if (m < 0 || m >= len) m = (rand() * len) | 0;
+              V[o1 + s] = V[o0 + s] * Math.exp(ctr + (lrS[m] - ctr) * vf + sh) + c;
+            }
+          }
         };
         const stt = stats[a.id] || {};
         const detAnnual = override != null && !a._private ? override : Math.expm1(shr.target);
@@ -278,7 +301,8 @@ const ENGINE = (() => {
       for (let s = 0; s < S; s++) V[s] = v0;
       for (let t = 0; t < H; t++) {
         const o0 = t * S, o1 = (t + 1) * S;
-        for (let s = 0; s < S; s++) V[o1 + s] = V[o0 + s] * (1 + sampler(t, s)) + c;
+        if (step) step(t, o0, o1);
+        else for (let s = 0; s < S; s++) V[o1 + s] = V[o0 + s] * (1 + sampler(t, s)) + c;
       }
       let d = v0;
       for (let t = 0; t <= H; t++) {
@@ -652,5 +676,5 @@ const ENGINE = (() => {
     throw new Error("Not in the data pack yet: it will be simulated with a similar index. Ask to add it (builder/instruments.txt on GitHub) to use its real history.");
   }
 
-  return { load, pack, simulate, pastValue, analyze, exposure, holding, holdingsForecast, holdingForecast, search, resolve, prepare, PRICED };
+  return { load, dataUrl, pack, simulate, pastValue, analyze, exposure, holding, holdingsForecast, holdingForecast, search, resolve, prepare, PRICED };
 })();

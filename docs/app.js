@@ -136,6 +136,7 @@ function rowHtml(a) {
 function renderAssets() {
   const tb = $("#assets tbody");
   tb.innerHTML = "";
+  sortSections();
   const totals = {};
   portfolio.assets.forEach(a => { if (a.section && a.enabled !== false) totals[a.section] = (totals[a.section] || 0) + (+a.value || 0); });
   let lastSection = null;
@@ -168,6 +169,11 @@ const SECTIONS = ["Securities account", "Private Markets", "Fixed income", "Cryp
 function placeInSection(a, oldKind) {
   if (!portfolio.assets.some(x => x.section)) return;
   if (!a.section || (oldKind && a.section === SECTION_OF[oldKind])) a.section = SECTION_OF[a.kind] || "Securities account";
+  sortSections();
+}
+function sortSections() {
+  if (!portfolio.assets.some(x => x.section)) return;
+  portfolio.assets.forEach(x => { if (!x.section) x.section = SECTION_OF[x.kind] || "Securities account"; });
   const order = s => { const i = SECTIONS.indexOf(s); return i < 0 ? SECTIONS.length : i; };
   const pos = new Map(portfolio.assets.map((x, i) => [x.id, i]));
   portfolio.assets.sort((x, y) => order(x.section) - order(y.section) || pos.get(x.id) - pos.get(y.id));

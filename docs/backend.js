@@ -298,6 +298,24 @@ const BACKEND = (() => {
     p10: s.net.p10, p50: s.net.p50, p90: s.net.p90, irr_p50: s.irr_p50, prob_loss: s.prob_loss }; };
   const tick = () => new Promise(r => setTimeout(r, 0));   // let the page repaint before heavy maths
 
+  // The heavy maths runs in a background worker (worker.js) so clicks and typing never wait for it.
+  // Opened from a file (double-click) browsers refuse workers: then it runs here, as before.
+  let worker = null, wSeq = 0;
+  const wPending = new Map();
+  try {
+    if (location.protocol !== "file:") {
+      worker = new Worker("worker.js" + (document.currentScript ? new URL(document.currentScript.src).search : ""));
+      worker.onmessage = e => { const p = wPending.get(e.data.id); if (!p) return; wPending.delete(e.data.id);
+        if (e.data.err != null) p.reject(new Error(e.data.err)); else p.resolve(e.data.ok); };
+      worker.onerror = () => { worker = null; for (const p of wPending.values()) p.reject(new Error("The calculation stopped, please retry")); wPending.clear(); };
+    }
+  } catch (e) { worker = null; }
+  async function heavy(fn, ...args) {
+    if (!worker) { await tick(); return ENGINE[fn](...args); }
+    const id = ++wSeq;
+    return new Promise((resolve, reject) => { wPending.set(id, { resolve, reject }); worker.postMessage({ id, fn, args, url: ENGINE.dataUrl() }); });
+  }
+
   async function call(path, opts = {}) {
     await ENGINE.load();
     const method = (opts.method || "GET").toUpperCase();
@@ -336,24 +354,23 @@ const BACKEND = (() => {
     if (route === "/api/prefs") { if (method === "PUT") { d.prefs = { ...(d.prefs || {}), ...body }; save(d); } return d.prefs || {}; }
     if (route === "/api/search") return ENGINE.search(q.get("q"));
     if (route === "/api/resolve") return ENGINE.resolve(q.get("q"));
-    await tick();
     if (route === "/api/simulate") {
-      const r = ENGINE.simulate(body.portfolio);
+      const r = await heavy("simulate", body.portfolio);
       if (body.profile_id) { const p = d.profiles.find(x => x.id === +body.profile_id); if (p) { p.portfolio = body.save || body.portfolio; p.last_result = snapshot(r); p.updated_at = now(); save(d); } }
       return r;
     }
-    if (route === "/api/analysis") return ENGINE.analyze(body.portfolio);
-    if (route === "/api/exposure") return ENGINE.exposure(body.portfolio);
-    if (route === "/api/past") return ENGINE.pastValue(body.portfolio);
-    if (route === "/api/holding") return ENGINE.holding(body.asset, body.portfolio || {});
-    if (route === "/api/holdings_forecast") return ENGINE.holdingsForecast(body.portfolio);
-    if (route === "/api/holding_forecast") return ENGINE.holdingForecast(body.asset, body.portfolio || {}, body.monthly);
+    if (route === "/api/analysis") return heavy("analyze", body.portfolio);
+    if (route === "/api/exposure") return heavy("exposure", body.portfolio);
+    if (route === "/api/past") return heavy("pastValue", body.portfolio);
+    if (route === "/api/holding") return heavy("holding", body.asset, body.portfolio || {});
+    if (route === "/api/holdings_forecast") return heavy("holdingsForecast", body.portfolio);
+    if (route === "/api/holding_forecast") return heavy("holdingForecast", body.asset, body.portfolio || {}, body.monthly);
     if (route === "/api/compare") {
       const out = [];
       for (const id of (body.ids || []).slice(0, 6)) {
         const p = find(d, id), pf = structuredClone(p.portfolio);
         pf.settings = { ...(pf.settings || {}), seed: 42, ...(body.months ? { months: +body.months } : {}) };
-        const r = ENGINE.simulate(pf); await tick();
+        const r = await heavy("simulate", pf);
         out.push({ id: p.id, name: p.name, is_main: p.is_main, monthly: row(p, false).monthly, summary: r.summary, p50: r.bands.p50, p10: r.bands.p10, p90: r.bands.p90, invested: r.invested, dates: r.dates });
       }
       if (out.length < 2) throw new Error("Pick at least two profiles to compare");
@@ -387,7 +404,7 @@ const BACKEND = (() => {
     if ((m = url.match(/^\/download\/profile\/(\d+)\.xlsx$/))) {
       const p = find(d, m[1]); await tick();
       const res = {};
-      for (const [k, fn] of [["sim", ENGINE.simulate], ["past", ENGINE.pastValue], ["exposure", ENGINE.exposure]]) { try { res[k] = fn(structuredClone(p.portfolio)); } catch (e) { res[k] = null; } }
+      for (const [k, fn] of [["sim", "simulate"], ["past", "pastValue"], ["exposure", "exposure"]]) { try { res[k] = await heavy(fn, structuredClone(p.portfolio)); } catch (e) { res[k] = null; } }
       return saveFile(XLSX.write(buildWorkbook(p, res), { type: "array", bookType: "xlsx" }), safe(p.name) + ".xlsx", XLSX_MIME);
     }
     if ((m = url.match(/^\/download\/profile\/(\d+)\.json$/))) {
