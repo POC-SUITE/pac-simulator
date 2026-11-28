@@ -297,6 +297,7 @@ function acPick(i) {
   a.kind = it.kind || a.kind;
   if (a.kind === "crypto" && a.tax == null) a.tax = 0.33;
   a.name = it.name;
+  a._picked = Date.now();      // the text typed so far must not be looked up on top of this choice
   delete a._err;
   if (it.isin) { resolveAsset(a, it.isin); }       // verified catalog entry
   else { a.isin = it.symbol; a.symbol = it.symbol; renderAssets(); markDirty(); }
@@ -331,7 +332,10 @@ function initAutocomplete() {
     const tr = e.target.closest("tr"), a = portfolio.assets.find(x => x.id === tr.dataset.id);
     const q = e.target.value.trim().toUpperCase();
     if (q === (a.isin || "").toUpperCase()) return;
-    setTimeout(() => { if (a.isin?.toUpperCase() !== q && !a._busy) resolveAsset(a, q); }, 200);
+    setTimeout(() => {
+      if (a._picked && Date.now() - a._picked < 1500) return;
+      if (a.isin?.toUpperCase() !== q && !a._busy) resolveAsset(a, q);
+    }, 200);
   });
   $("#ac").addEventListener("mousedown", e => { const it = e.target.closest(".ac-item"); if (it) { e.preventDefault(); acPick(+it.dataset.i); } });
   window.addEventListener("scroll", () => ac.input && acPosition(), true);
@@ -348,7 +352,7 @@ function askSaveHoldings() {
   else discardHoldings();
 }
 function fullPortfolio() {
-  return { settings: portfolio.settings, statement: portfolio.statement, assets: portfolio.assets.map(({ _busy, _err, ...a }) => a) };
+  return { settings: portfolio.settings, statement: portfolio.statement, assets: portfolio.assets.map(({ _busy, _err, _picked, ...a }) => a) };
 }
 function cleanPortfolio() {
   const f = fullPortfolio();
