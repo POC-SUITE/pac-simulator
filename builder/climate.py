@@ -31,6 +31,7 @@ _H = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
 
 # fonti notizie per mercato (ticker USA molto seguiti + parole chiave)
 NEWS = [
+    (["gold"], ["GLD"], ["gold price"]),
     (["nasdaq"], ["QQQ"], ["Nasdaq 100"]),
     (["small cap", "smallcap", "small-cap"], ["IWM"], []),
     (["emerging", " em ", "em imi", "msci em"], ["EEM"], ["emerging markets"]),

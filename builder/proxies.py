@@ -21,6 +21,8 @@ import data
 _WORLD = [("^990100-USD-STRD", 0.023, "MSCI World index")]
 _US = [("VFINX", 0.0, "Vanguard S&P 500 fund")]
 RULES = [
+    # gold first: a "Physical Swiss Gold" ETC must follow gold, not Swiss stocks
+    (["gold"], [("GLD", 0.0, "SPDR Gold Shares ETF"), ("GC=F", 0.0, "gold futures")]),
     (["nasdaq"], [("QQQ", 0.0, "Invesco QQQ ETF"), ("^NDX", 0.008, "Nasdaq-100 index")]),
     (["small cap", "smallcap", "small-cap"], [("NAESX", 0.0, "Vanguard Small Cap fund (US)")]),
     (["emerging", " em ", "em imi", "msci em"], [("VEIEX", 0.0, "Vanguard Emerging Markets fund")]),
