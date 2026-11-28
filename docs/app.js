@@ -923,6 +923,8 @@ function renderHoldingForecast(a, f) {
   if (f.shrink && Math.abs(f.shrink.expected - f.shrink.hist) > 0.002)
     steps.push([`Pulled toward the world market (${pct(f.shrink.prior, 0)}): ${Math.round(f.shrink.years)} yrs of history with ${pct(f.shrink.vol, 0)} volatility count ${pct(f.shrink.weight, 0)}`, spct(f.shrink.expected)]);
   if (f.auto && f.auto.annual_return != null) steps.push(["Expected return worked out by the app", spct(f.auto.annual_return)]);
+  if (f.auto && f.auto.matures_in_months != null && f.auto.matures_in_months < H) steps.push([`Matures in ${fmtDate(f.auto.maturity)}`,
+    f.auto.method === "distressed" ? `repaid with a ${pct(Math.min(1, f.auto.price / 100), 0)} chance` : "repaid, then cash"]);
   if (f.climate_tilt != null) steps.push(["Market climate, next 12 months", pp(f.climate_tilt)]);
   if (["etf"].includes(f.kind)) steps.push(["Fund costs (TER)", "already in the price"]);
   steps.push(["Tax on gains when you sell", pct(f.tax_rate, 1)]);

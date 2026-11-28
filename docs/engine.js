@@ -118,7 +118,7 @@ const ENGINE = (() => {
     if (!terms || !price) return null;
     const years = (new Date(terms.maturity) - today()) / (365.25 * 864e5);
     const info = { coupon: terms.coupon, maturity: terms.maturity, issuer: terms.issuer, price, currency: cur, years: +years.toFixed(1) };
-    if (price < 40) return { ...info, method: "distressed", annual_return: 0, volatility: 0.45,
+    if (price < 40) return { ...info, method: "distressed", annual_return: 0, volatility: 0,
       note: `Distressed: priced at ${price}% of par (coupon ${terms.coupon}%, due ${terms.maturity.slice(0, 4)}). The market expects a default, so no coupons are assumed.` };
     const freq = cur === "USD" ? 2 : 1, y = ytm(price, terms.coupon, years, freq);
     const gy = (cur === "USD" ? PACK.globals.gov_usd : PACK.globals.gov_eur) ?? (cur === "USD" ? 0.045 : 0.027);
@@ -241,7 +241,7 @@ const ENGINE = (() => {
       const hasTax = a.tax != null && a.tax !== "" && kind !== "cash";
       let rateTax = hasTax ? +a.tax : (origKind[a.id] === "crypto" ? TAX_CRYPTO : taxRate(a.gov_share));
       const override = a.annual_return == null || a.annual_return === "" ? null : +a.annual_return;
-      let detM, monthlyTax = 0, sampler, step = null;
+      let detM, monthlyTax = 0, sampler, step = null, detAt = null;
 
       if (PRICED.has(kind)) {
         const s = series[a.id], off = s.start - gStart, len = s.r.length;
@@ -297,6 +297,28 @@ const ENGINE = (() => {
         detM = Math.pow(1 + ann, 1 / 12) - 1;
         if (vol > 0) { const mu = Math.log1p(ann) / 12 - vol * vol / 24, sd = vol / Math.sqrt(12); sampler = () => Math.expm1(mu + sd * gauss(rand)); }
         else sampler = () => detM;
+        // bonds that mature within the horizon: repaid at maturity, then the money sits in cash
+        const bi = origKind[a.id] === "bond" ? auto[a.id] : null;
+        if (bi && bi.maturity && bi.price) {
+          const mm = Math.max(0, Math.round((new Date(bi.maturity) - today()) / (30.4375 * 864e5)));
+          const distressed = bi.method === "distressed";
+          // priced like a default: repaid in full with the chance the price implies, otherwise (almost) nothing
+          const pRepay = distressed ? Math.min(1, bi.price / 100) : 1, par = 100 / bi.price;
+          if (mm < H || distressed) {
+            const cashM = (PACK.globals.ecb_rate ?? 0.02) / 12 * (1 - TAX_EQUITY), pre = sampler;
+            step = (t, o0, o1) => {
+              if (t < mm) {
+                if (distressed) for (let s = 0; s < S; s++) V[o1 + s] = V[o0 + s] + c;
+                else for (let s = 0; s < S; s++) V[o1 + s] = V[o0 + s] * (1 + pre(t, s)) + c;
+              } else if (t === mm && distressed) {
+                for (let s = 0; s < S; s++) V[o1 + s] = (rand() < pRepay ? V[o0 + s] * par : 0) + c;
+              } else for (let s = 0; s < S; s++) V[o1 + s] = V[o0 + s] * (1 + cashM) + c;
+            };
+            detAt = t => (t < mm ? (distressed ? 0 : detM) : t === mm && distressed ? pRepay * par - 1 : cashM);
+            bi.matures_in_months = mm;
+            if (mm < H) bi.note += ` Matures in ${bi.maturity.slice(0, 7)}: ${distressed ? `repaid in full with a ${(pRepay * 100).toFixed(0)}% chance (what its price implies), otherwise nothing; ` : "repaid at par, then "}the money stays in cash at the ECB rate.`;
+          }
+        }
       }
       for (let s = 0; s < S; s++) V[s] = v0;
       for (let t = 0; t < H; t++) {
@@ -307,7 +329,7 @@ const ENGINE = (() => {
       let d = v0;
       for (let t = 0; t <= H; t++) {
         const basis = basis0 + c * t;
-        if (t > 0) d = d * (1 + detM) + c;
+        if (t > 0) d = d * (1 + (detAt ? detAt(t - 1) : detM)) + c;
         det[t] += d - Math.max(d - basis, 0) * rateTax;
         invested[t] += v0 + c * t;
         const o = t * S;
@@ -337,7 +359,7 @@ const ENGINE = (() => {
     const nominalP50 = pctSorted(lastNet, 50);
     const nominal = { p10: pctSorted(lastNet, 10), p50: nominalP50, p90: pctSorted(lastNet, 90) };
     const pGain = new Array(N);
-    for (let t = 0; t <= H; t++) { let k = 0; const o = t * S, inv = invested[t]; for (let s2 = 0; s2 < S; s2++) if (netTot[o + s2] >= inv) k++; pGain[t] = k / S; }
+    for (let t = 0; t <= H; t++) { let k = 0; const o = t * S, inv = invested[t]; for (let s2 = 0; s2 < S; s2++) if (netTot[o + s2] > inv + 0.005) k++; pGain[t] = k / S; }
     if (defl) for (let t = 0; t <= H; t++) { const o = t * S; for (let s = 0; s < S; s++) { netTot[o + s] /= defl[t]; grossTot[o + s] /= defl[t]; } det[t] /= defl[t]; }
 
     const bands = {}; PCTS.forEach(p => { bands["p" + p] = new Array(N); });
@@ -376,7 +398,8 @@ const ENGINE = (() => {
   }
 
   function irr(v0, c, H, fin) {
-    if (!(fin > 0) || (v0 <= 0 && c <= 0)) return null;
+    if (v0 <= 0 && c <= 0) return null;
+    if (!(fin > 0)) return fin === 0 ? -1 : null;          // everything lost
     const fv = m => Math.abs(m) < 1e-12 ? v0 + c * H : v0 * Math.pow(1 + m, H) + c * (Math.pow(1 + m, H) - 1) / m;
     let lo = -0.5, hi = 0.5, mid = 0;
     for (let i = 0; i < 200; i++) { mid = (lo + hi) / 2; if (fv(mid) < fin) lo = mid; else hi = mid; }
