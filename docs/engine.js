@@ -399,14 +399,16 @@ const ENGINE = (() => {
     const H = Math.max(1, parseInt(st.months || 36));
     const rows = [];
     for (const a of (pf.assets || []).filter(x => x.enabled !== false)) {
-      if (!(+a.value > 0) && !(+a.monthly > 0)) continue;
+      // nothing in it yet: still show its return and risk, worked out on a notional 1,000
+      const empty = !(+a.value > 0) && !(+a.monthly > 0);
       let r;
-      try { r = simulate({ settings: st, assets: [a] }); } catch (e) { continue; }
+      try { r = simulate({ settings: st, assets: [empty ? { ...a, value: 1000, cost_basis: null } : a] }); } catch (e) { continue; }
       const s = r.summary, x = r.assets[0] || {}, stt = x.stats || {};
       const vol = PRICED.has(x.kind) ? (stt.vol_ext ?? stt.vol ?? null) : (r.auto[a.id]?.volatility ?? (+a.volatility || 0));
       rows.push({ id: a.id, name: a.name, kind: a.kind, value: +a.value || 0, monthly: +a.monthly || 0, invested: s.invested,
         net: s.net, ret: s.ret, prob_loss: s.prob_loss, vol, max_dd: PRICED.has(x.kind) ? (stt.dd_ext ?? stt.max_drawdown ?? null) : null,
-        source: sourceOf(a, r), note: x.auto?.note || null, real: s.real_terms, months: H });
+        source: sourceOf(a, r), note: x.auto?.note || null, real: s.real_terms, months: H, empty });
+      if (empty) Object.assign(rows[rows.length - 1], { value: 0, invested: 0 });
     }
     return { months: H, real: rows.length ? rows[0].real : false, rows };
   }

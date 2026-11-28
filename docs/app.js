@@ -876,7 +876,7 @@ function renderHoldingsForecast() {
   const d = hfData; if (!d) return;
   $("#hf-sub").innerHTML = `each product simulated on its own, with its own monthly plan · <b>${horizonText(d.months)}</b>${d.real ? " · in today's money" : ""} · after tax`;
   const val = (r, k) => ({ name: r.name.toLowerCase(), value: r.value, ret50: r.ret?.p50 ?? -9, ret10: r.ret?.p10 ?? -9, ret90: r.ret?.p90 ?? -9,
-    end: r.net.p50, loss: r.prob_loss, vol: r.vol ?? 0, dd: r.max_dd ?? 0 })[k];
+    end: r.empty ? -1 : r.net.p50, loss: r.prob_loss, vol: r.vol ?? 0, dd: r.max_dd ?? 0 })[k];
   const rows = [...d.rows].sort((a, b) => { const x = val(a, hfSort.key), y = val(b, hfSort.key); return (x > y ? 1 : x < y ? -1 : 0) * (hfSort.asc ? 1 : -1); });
   const all = d.rows.flatMap(r => [r.ret?.p10, r.ret?.p90]).filter(v => v != null && isFinite(v));
   const min = Math.min(0, ...all), max = Math.max(0.05, ...all);
@@ -889,7 +889,7 @@ function renderHoldingsForecast() {
       <td class="num">${eur.format(r.value)}</td><td class="num">${r.monthly ? eur.format(r.monthly) : "–"}</td>
       <td class="num"><b class="${cls(r.ret?.p50)}">${spct(r.ret?.p50)}</b></td>
       <td>${r.ret?.p10 != null ? `${rangeBar(r.ret.p10, r.ret.p50, r.ret.p90, min, max)} <span class="sym">${spct(r.ret.p10, 0)} … ${spct(r.ret.p90, 0)}</span>` : "–"}</td>
-      <td class="num">${eur.format(r.net.p50)}<div class="sym">put in ${eur.format(r.invested)}</div></td>
+      <td class="num">${r.empty ? `<span class="sym">nothing in it yet</span>` : `${eur.format(r.net.p50)}<div class="sym">put in ${eur.format(r.invested)}</div>`}</td>
       <td class="num ${r.prob_loss > 0.3 ? "neg" : ""}">${pct(r.prob_loss, 0)}</td>
       <td class="num">${r.vol != null ? pct(r.vol, 0) : "–"}</td>
       <td class="num neg">${r.max_dd != null ? pct(r.max_dd, 0) : "–"}</td>
