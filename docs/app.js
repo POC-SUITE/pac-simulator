@@ -163,6 +163,15 @@ function renderAssets() {
 }
 
 const SECTIONS = ["Securities account", "Private Markets", "Fixed income", "Crypto wallet", "Cash"];
+// When the holdings are grouped by statement section, put a holding in the section of its type
+// and keep the list in section order (new holdings would otherwise land under the last group).
+function placeInSection(a, oldKind) {
+  if (!portfolio.assets.some(x => x.section)) return;
+  if (!a.section || (oldKind && a.section === SECTION_OF[oldKind])) a.section = SECTION_OF[a.kind] || "Securities account";
+  const order = s => { const i = SECTIONS.indexOf(s); return i < 0 ? SECTIONS.length : i; };
+  const pos = new Map(portfolio.assets.map((x, i) => [x.id, i]));
+  portfolio.assets.sort((x, y) => order(x.section) - order(y.section) || pos.get(x.id) - pos.get(y.id));
+}
 const SECTION_OF = { etf: "Securities account", stock: "Securities account", manual: "Securities account",
   private: "Private Markets", bond: "Fixed income", crypto: "Crypto wallet", cash: "Cash" };
 
@@ -220,7 +229,9 @@ function onAssetInput(e) {
   const v = e.target.type === "checkbox" ? e.target.checked : e.target.value;
   if (f === "enabled") { a.enabled = v; tr.className = v ? "" : "off"; }
   else if (f === "kind") {
+    const oldKind = a.kind;
     a.kind = v;
+    placeInSection(a, oldKind);
     if (!PRICED.has(v)) delete a.symbol;
     if (v === "crypto" && (a.tax === undefined || a.tax === null)) a.tax = 0.33;
     renderAssets();
@@ -243,7 +254,7 @@ async function resolveAsset(a, q) {
     const info = await api("/api/resolve?q=" + encodeURIComponent(q));
     a.symbol = info.symbol;
     if (!a.name || a.name.startsWith("New ")) a.name = info.name;
-    if (info.kind && info.kind !== a.kind) { a.kind = info.kind; if (a.kind === "crypto" && a.tax == null) a.tax = 0.33; }
+    if (info.kind && info.kind !== a.kind) { const ok = a.kind; a.kind = info.kind; placeInSection(a, ok); if (a.kind === "crypto" && a.tax == null) a.tax = 0.33; }
   } catch (err) { a._err = err.message; }
   a._busy = false;
   renderAssets();
@@ -260,6 +271,7 @@ function addAsset(kind) {
   if (kind === "private") Object.assign(base, { isin: "", annual_return: null, volatility: null });
   if (kind === "cash") Object.assign(base, { name: "Cash account", annual_return: null, tax: 0.26 });
   portfolio.assets.push(base);
+  placeInSection(base);
   renderAssets();
   const inp = $(`tr[data-id="${id}"] input.isin`) || $(`tr[data-id="${id}"] input.name`);
   if (inp) { inp.focus(); inp.select(); }
@@ -294,7 +306,9 @@ function acPick(i) {
   const tr = input.closest("tr");
   const a = portfolio.assets.find(x => x.id === tr.dataset.id);
   acClose();
+  const oldKind = a.kind;
   a.kind = it.kind || a.kind;
+  if (a.kind !== oldKind) placeInSection(a, oldKind);
   if (a.kind === "crypto" && a.tax == null) a.tax = 0.33;
   a.name = it.name;
   a._picked = Date.now();      // the text typed so far must not be looked up on top of this choice
@@ -1082,6 +1096,7 @@ async function loadProfile(id) {
   profileId = p.id; portfolio = p.portfolio;
   portfolio.settings = portfolio.settings || {}; portfolio.assets = portfolio.assets || [];
   portfolio.assets.forEach(a => { if (a.enabled === undefined) a.enabled = true; });
+  portfolio.assets.filter(a => !a.section).forEach(a => placeInSection(a));
   $("#p-note").value = p.note || "";
   $("#p-saved").textContent = p.updated_at ? "Last change · " + new Date(p.updated_at).toLocaleString("en-GB") : "";
   loadSettings(); renderAssets();
