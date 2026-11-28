@@ -168,6 +168,16 @@ const ENGINE = (() => {
     return res;
   }
 
+  // Expected return = history pulled toward the world stock market (~7%/yr). The pull is strong when the
+  // history is short or very volatile (its average is unreliable) and weak for long, steady histories:
+  // weight of the history = tau^2 / (tau^2 + vol^2 / years), tau = 5% (how far a long-run return can sit from the market).
+  const PRIOR_LOG = Math.log1p(0.07), TAU = 0.05;
+  function shrinkOf(r) {
+    const lr = r.map(v => Math.log1p(v)), years = lr.length / 12;
+    const hist = mean(lr) * 12, vol = std(lr) * Math.sqrt(12);
+    const se2 = vol * vol / Math.max(years, 0.5), w = TAU * TAU / (TAU * TAU + se2);
+    return { hist, target: PRIOR_LOG + w * (hist - PRIOR_LOG), w, years, vol };
+  }
   function sim(pf, climateOn) {
     const st = pf.settings || {};
     const H = Math.max(1, parseInt(st.months || 36));
@@ -198,12 +208,16 @@ const ENGINE = (() => {
 
     // ---- block bootstrap on the shared month grid (same months for all holdings)
     const ids = Object.keys(series);
-    let idx = null, T = 0, gStart = 0;
+    let idx = null, T = 0, gStart = 0, cover = null;
     if (ids.length) {
       gStart = Math.min(...ids.map(k => series[k].start));
       const gEnd = Math.max(...ids.map(k => series[k].start + series[k].r.length));
       T = gEnd - gStart;
       const b = Math.max(1, Math.min(block, T)), nb = Math.ceil(H / b);
+      // how often each month of the grid gets drawn: blocks can't start in the last b-1 months,
+      // so the edges are drawn less. Used to centre each holding exactly on its expected return.
+      cover = new Float64Array(T);
+      for (let g = 0; g < T; g++) cover[g] = Math.min(g, T - b) - Math.max(0, g - b + 1) + 1;
       idx = new Int32Array(H * S);                          // idx[t*S+s] = sampled month
       for (let s = 0; s < S; s++) for (let k = 0; k < nb; k++) {
         const st0 = Math.floor(rand() * (T - b + 1));
@@ -216,6 +230,7 @@ const ENGINE = (() => {
     const det = new Float64Array(N), invested = new Float64Array(N);
     const perAsset = [];
     const V = new Float64Array(N * S);
+    const shrink = {};
 
     for (const a of assets) {
       const kind = a.kind;
@@ -229,19 +244,25 @@ const ENGINE = (() => {
       if (PRICED.has(kind)) {
         const s = series[a.id], off = s.start - gStart, len = s.r.length;
         const lr = s.r.map(v => Math.log1p(v)), mu = mean(lr);
-        let shiftOv = 0;
-        if (override != null && !a._private) shiftOv = Math.log1p(override) / 12 - mu;
+        // average monthly log return the bootstrap will actually draw (months outside its history = its own mean)
+        let cw = 0, cs = 0;
+        for (let g = 0; g < T; g++) { const m = g - off; cw += cover[g]; cs += cover[g] * (m >= 0 && m < len ? lr[m] : mu); }
+        const muS = cw ? cs / cw : mu;
+        let shiftOv = 0, shr = null;
+        if (override != null && !a._private) shiftOv = Math.log1p(override) / 12 - muS;
+        else { shr = shrinkOf(s.r); shiftOv = shr.target / 12 - muS; }
         let cp = null;
         if (climateOn && s.x && s.x.climate) { cp = climatePaths(s.x.climate, H); clim[a.id] = s.x.climate; }
         sampler = (t, sIdx) => {
           let m = idx[t * S + sIdx] - off;
           if (m < 0 || m >= len) m = Math.floor(rand() * len);  // month before/after its history: a random month of its own
           let l = lr[m] + shiftOv;
-          if (cp) l = mu + shiftOv + (l - mu - shiftOv) * cp.volF[t] + cp.shift[t];
+          if (cp) l = muS + shiftOv + (l - muS - shiftOv) * cp.volF[t] + cp.shift[t];
           return Math.expm1(l);
         };
         const stt = stats[a.id] || {};
-        const detAnnual = override != null && !a._private ? override : (stt.cagr_ext ?? stt.cagr_full ?? (Math.pow(s.r.reduce((g, v) => g * (1 + v), 1), 12 / len) - 1));
+        const detAnnual = override != null && !a._private ? override : Math.expm1(shr.target);
+        shrink[a.id] = shr ? { hist: Math.expm1(shr.hist), expected: Math.expm1(shr.target), weight: shr.w, years: shr.years, vol: shr.vol, prior: Math.expm1(PRIOR_LOG) } : null;
         detM = Math.pow(1 + detAnnual, 1 / 12) - 1;
       } else if (kind === "cash") {
         const ann = +(override || 0);
@@ -272,7 +293,7 @@ const ENGINE = (() => {
       const net = Float64Array.from(fin, v => v - Math.max(v - basisH, 0) * rateTax).sort();
       const gross = Float64Array.from(fin).sort();
       perAsset.push({ id: a.id, name: a.name, kind: origKind[a.id] || kind, symbol: a.symbol || (series[a.id]?.x?.symbol) || null,
-        auto: auto[a.id] || null, annual_return: a.annual_return, tax_rate: kind === "cash" ? monthlyTax : rateTax,
+        auto: auto[a.id] || null, shrink: shrink[a.id] || null, annual_return: a.annual_return, tax_rate: kind === "cash" ? monthlyTax : rateTax,
         invested: v0 + c * H, gross_p50: pctSorted(gross, 50), net_p10: pctSorted(net, 10), net_p50: pctSorted(net, 50),
         net_p90: pctSorted(net, 90), tax_p50: pctSorted(gross, 50) - pctSorted(net, 50),
         stats: PRICED.has(kind) ? stats[a.id] || null : null });
@@ -386,7 +407,7 @@ const ENGINE = (() => {
     return {
       months: H, dates: r.dates, bands: r.bands, invested: r.invested, summary: s, real: s.real_terms,
       p_gain: [1, 3, 5, 10].map(y => ({ years: y, p: p[Math.min(y * 12, p.length - 1)] })),
-      past, source: sourceOf(asset, r), auto: x.auto, tax_rate: x.tax_rate, kind: x.kind,
+      past, source: sourceOf(asset, r), auto: x.auto, shrink: x.shrink, tax_rate: x.tax_rate, kind: x.kind,
       history: { cagr: stt.cagr_ext ?? stt.cagr_full ?? null, own: stt.cagr_full ?? null, ext: stt.cagr_ext != null, start: stt.start, ext_start: stt.ext_start,
         vol: stt.vol_ext ?? stt.vol ?? null },
       climate_tilt: clim ? clim.tilt_12m : null, monthly: +asset.monthly || 0,

@@ -160,7 +160,7 @@
         <h2>Net portfolio value over time</h2>
         <div class="legend">
           <span><i class="sw band-out"></i>5–95th pct</span><span><i class="sw band-in"></i>25–75th</span>
-          <span><i class="sw line-med"></i>Median</span><span><i class="sw line-det"></i>Historical average</span>
+          <span><i class="sw line-med"></i>Median</span><span><i class="sw line-det"></i>Steady average</span>
           <span><i class="sw line-inv"></i>Invested</span><span id="lg-base" hidden><i class="sw line-base"></i>Median, history only</span>
         </div>
       </div>
@@ -283,6 +283,11 @@
       each section shows ✓ when the holdings add up to the cent.</p>
   </div>
 
+  <div class="hold-bar" id="hold-bar" hidden>
+    <span><b>Unsaved changes</b> · the forecast updates when you save</span>
+    <button class="ghost small" id="hold-discard">Discard</button>
+    <button class="primary small" id="hold-save">Save changes</button>
+  </div>
   <div class="card">
     <div class="card-head">
       <h2>Holdings</h2>

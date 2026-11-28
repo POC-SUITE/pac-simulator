@@ -43,6 +43,7 @@ let portfolio = null, profileId = null, profileList = [];
 let lastResult = null, lastExposure = null, lastPast = null, lastAnalysis = null;
 const pacState = { pct: {}, extra: new Set() };   // My PAC editing state
 let perfYears = 5, timer = null, runId = 0;
+let holdDirty = false;   // Holdings edited but not saved: nothing is recalculated until "Save changes"
 let prefs = {}, prefTimer = null;
 const pref = (k, d) => prefs[k] ?? localStorage.getItem(k) ?? d;
 function setPref(k, v) {
@@ -60,6 +61,7 @@ function setStatus(text, busy = false) { const s = $("#status"); s.textContent =
 
 // ================================================================ navigation
 function showPage(name) {
+  if (holdDirty && name !== "holdings") askSaveHoldings();
   $$(".page").forEach(p => p.hidden = p.id !== "page-" + name);
   $$(".nav button").forEach(b => b.classList.toggle("active", b.dataset.page === name));
   setPref("page", name);
@@ -195,7 +197,7 @@ function initRecon() {
     portfolio.statement.totals[s] = v;
     delete portfolio.statement.totals.Total;
     renderRecon();
-    saveProfile().then(markSaved).catch(() => {});
+    if (holdDirty) markDirty(); else saveProfile().then(markSaved).catch(() => {});
   });
 }
 
@@ -230,12 +232,12 @@ function onAssetInput(e) {
   else { a[f] = numOrNull(v) ?? (f === "cost_basis" ? null : 0); if (f === "monthly") { pacState.dirty = false; renderPac(); } }
   renderTotals();
   renderRecon();
-  schedule();
+  markDirty();
 }
 
 async function resolveAsset(a, q) {
   a.isin = q; delete a.symbol; delete a._err;
-  if (!q || !PRICED.has(a.kind)) { renderAssets(); schedule(); return; }
+  if (!q || !PRICED.has(a.kind)) { renderAssets(); markDirty(); return; }
   a._busy = true; renderAssets();
   try {
     const info = await api("/api/resolve?q=" + encodeURIComponent(q));
@@ -245,7 +247,7 @@ async function resolveAsset(a, q) {
   } catch (err) { a._err = err.message; }
   a._busy = false;
   renderAssets();
-  schedule(0);
+  markDirty();
 }
 
 function addAsset(kind) {
@@ -261,7 +263,7 @@ function addAsset(kind) {
   renderAssets();
   const inp = $(`tr[data-id="${id}"] input.isin`) || $(`tr[data-id="${id}"] input.name`);
   if (inp) { inp.focus(); inp.select(); }
-  if (!PRICED.has(kind)) schedule();
+  markDirty();
 }
 
 // ---------------------------------------------------------------- autocomplete
@@ -297,7 +299,7 @@ function acPick(i) {
   a.name = it.name;
   delete a._err;
   if (it.isin) { resolveAsset(a, it.isin); }       // verified catalog entry
-  else { a.isin = it.symbol; a.symbol = it.symbol; renderAssets(); schedule(0); }
+  else { a.isin = it.symbol; a.symbol = it.symbol; renderAssets(); markDirty(); }
 }
 function initAutocomplete() {
   const tb = $("#assets tbody");
@@ -337,6 +339,14 @@ function initAutocomplete() {
 
 // ================================================================ simulation
 function schedule(delay = 600) { clearTimeout(timer); timer = setTimeout(run, delay); }
+function markDirty() { holdDirty = true; $("#hold-bar").hidden = false; }
+function clearDirty() { holdDirty = false; $("#hold-bar").hidden = true; }
+function saveHoldings() { if (!holdDirty) return; clearDirty(); schedule(0); }   // run() saves the profile and recalculates
+async function discardHoldings() { clearDirty(); await loadProfile(profileId); }
+function askSaveHoldings() {
+  if (confirm("You changed your holdings without saving.\n\nOK = save the changes and update the forecast\nCancel = discard them")) saveHoldings();
+  else discardHoldings();
+}
 function fullPortfolio() {
   return { settings: portfolio.settings, statement: portfolio.statement, assets: portfolio.assets.map(({ _busy, _err, ...a }) => a) };
 }
@@ -647,7 +657,7 @@ function drawFan(res) {
       ...(res.baseline ? [{ values: res.baseline.p50, color: "var(--muted)", width: 1.8 }] : []),
     ],
     tip: i => `<b>${mon(res.dates[i])}</b> · month ${i}<br>Optimistic: ${eur.format(b.p90[i])}<br><b>Median: ${eur.format(b.p50[i])}</b><br>
-      Pessimistic: ${eur.format(b.p10[i])}<br>Historical avg: ${eur.format(res.deterministic[i])}<br>
+      Pessimistic: ${eur.format(b.p10[i])}<br>Steady average: ${eur.format(res.deterministic[i])}<br>
       ${res.baseline ? `History-only median: ${eur.format(res.baseline.p50[i])}<br>` : ""}Invested: ${eur.format(res.invested[i])}`,
   });
   $("#lg-base").hidden = !res.baseline;
@@ -886,6 +896,8 @@ function renderHoldingForecast(a, f) {
   if (f.history.cagr != null && ["etf", "stock", "crypto"].includes(f.kind))
     steps.push([`Historical average return${f.history.ext ? ` (with index since ${String(f.history.ext_start).slice(0, 4)})` : ""}`, spct(f.history.cagr)]);
   if (f.history.ext && f.history.own != null) steps.push(["Its own history only", spct(f.history.own)]);
+  if (f.shrink && Math.abs(f.shrink.expected - f.shrink.hist) > 0.002)
+    steps.push([`Pulled toward the world market (${pct(f.shrink.prior, 0)}): ${Math.round(f.shrink.years)} yrs of history with ${pct(f.shrink.vol, 0)} volatility count ${pct(f.shrink.weight, 0)}`, spct(f.shrink.expected)]);
   if (f.auto && f.auto.annual_return != null) steps.push(["Expected return worked out by the app", spct(f.auto.annual_return)]);
   if (f.climate_tilt != null) steps.push(["Market climate, next 12 months", pp(f.climate_tilt)]);
   if (["etf"].includes(f.kind)) steps.push(["Fund costs (TER)", "already in the price"]);
@@ -1061,7 +1073,7 @@ async function refreshProfiles() {
   return r;
 }
 async function loadProfile(id) {
-  clearTimeout(timer); runId++;
+  clearTimeout(timer); runId++; clearDirty();
   const p = await api(`/api/profiles/${id}`);
   profileId = p.id; portfolio = p.portfolio;
   portfolio.settings = portfolio.settings || {}; portfolio.assets = portfolio.assets || [];
@@ -1191,7 +1203,11 @@ function initProfiles() {
     const f = e.target.files[0]; e.target.value = "";
     if (f) (/\.xlsx$/i.test(f.name) ? excelImport(f) : importProfile(f));
   });
-  $("#p-select").addEventListener("change", async e => { await saveProfile().catch(() => {}); loadProfile(+e.target.value); });
+  $("#p-select").addEventListener("change", async e => {
+    const keep = !holdDirty || confirm("You changed your holdings without saving.\n\nOK = save them before switching profile\nCancel = discard them");
+    if (keep) await saveProfile().catch(() => {});
+    loadProfile(+e.target.value);
+  });
   $("#p-new").addEventListener("click", () => newProfile(false));
   $("#p-dup").addEventListener("click", () => newProfile(true));
   $("#p-rename").addEventListener("click", async () => {
@@ -1240,11 +1256,14 @@ async function init() {
     if (!e.target.matches("[data-del]")) return;
     const id = e.target.closest("tr").dataset.id;
     portfolio.assets = portfolio.assets.filter(a => a.id !== id);
-    renderAssets(); schedule();
+    renderAssets(); renderTotals(); renderRecon(); markDirty();
   });
   $$("[data-add]").forEach(b => b.addEventListener("click", () => addAsset(b.dataset.add)));
   $$(".settings input, .settings select").forEach(i => i.addEventListener("input", () => schedule()));
   $("#btn-run").addEventListener("click", () => schedule(0));
+  $("#hold-save").addEventListener("click", saveHoldings);
+  $("#hold-discard").addEventListener("click", discardHoldings);
+  window.addEventListener("beforeunload", e => { if (holdDirty) { e.preventDefault(); e.returnValue = ""; } });
   $("#cmp-run").addEventListener("click", runCompare);
   let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(redrawVisible, 120); });
 

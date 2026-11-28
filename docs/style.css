@@ -121,6 +121,10 @@ button.ghost { background: var(--panel); color: var(--ink); border: 1px solid va
 button.ghost:hover { background: var(--panel-2); }
 button.small { padding: 5px 10px; font-size: 12.5px; }
 button.danger:hover { color: var(--bad); border-color: var(--bad); }
+.hold-bar { position: sticky; top: 8px; z-index: 20; display: flex; align-items: center; gap: 10px; margin: 0 0 14px;
+  padding: 10px 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--accent); box-shadow: 0 6px 20px rgba(0,0,0,.18); }
+.hold-bar span { flex: 1; font-size: 13px; color: var(--muted); }
+.hold-bar b { color: var(--ink); }
 button:disabled { opacity: .45; cursor: default; }
 button.link { background: none; border: 0; color: var(--accent); cursor: pointer; font-size: 12.5px; font-weight: 600; padding: 0; }
 button.icon { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 3px 6px; border-radius: 6px; }
