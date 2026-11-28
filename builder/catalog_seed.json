@@ -1,0 +1,362 @@
+[
+{
+"isin": "IE00B4L5Y983",
+"symbol": "IWDA.AS",
+"name": "iShares Core MSCI World UCITS ETF USD (Acc)",
+"type": "ETF"
+},
+{
+"isin": "IE00BK5BQT80",
+"symbol": "VWCE.MI",
+"name": "Vanguard FTSE All-World UCITS ETF USD Accumulation",
+"type": "ETF"
+},
+{
+"isin": "IE00B3RBWM25",
+"symbol": "VWRL.MI",
+"name": "Vanguard FTSE All-World UCITS ETF",
+"type": "ETF"
+},
+{
+"isin": "IE00B5BMR087",
+"symbol": "CSSPX.MI",
+"name": "iShares Core S&P 500 UCITS ETF USD (Acc)",
+"type": "ETF"
+},
+{
+"isin": "IE00B3XXRP09",
+"symbol": "VUSA.MI",
+"name": "Vanguard S&P 500 UCITS ETF",
+"type": "ETF"
+},
+{
+"isin": "IE00BFMXXD54",
+"symbol": "VUAA.MI",
+"name": "Vanguard S&P 500 UCITS ETF USD Accumulation",
+"type": "ETF"
+},
+{
+"isin": "IE00B53SZB19",
+"symbol": "CSNDX.MI",
+"name": "iShares NASDAQ 100 UCITS ETF USD (Acc)",
+"type": "ETF"
+},
+{
+"isin": "IE00BKM4GZ66",
+"symbol": "EIMI.MI",
+"name": "iShares Core MSCI EM IMI UCITS ETF USD (Acc)",
+"type": "ETF"
+},
+{
+"isin": "IE00BFY0GT14",
+"symbol": "SPPW.DE",
+"name": "State Street SPDR MSCI World UCITS ETF",
+"type": "ETF"
+},
+{
+"isin": "IE00BJ0KDQ92",
+"symbol": "XDWD.MI",
+"name": "Xtrackers MSCI World UCITS ETF 1C",
+"type": "ETF"
+},
+{
+"isin": "LU0274208692",
+"symbol": "DBXW.DE",
+"name": "Xtrackers MSCI World Swap UCITS ETF 1C",
+"type": "ETF"
+},
+{
+"isin": "IE00B4K48X80",
+"symbol": "SMEA.MI",
+"name": "iShares Core MSCI Europe UCITS ETF EUR (Acc)",
+"type": "ETF"
+},
+{
+"isin": "IE00B4ND3602",
+"symbol": "SGLN.MI",
+"name": "iShares Physical Gold ETC",
+"type": "ETF"
+},
+{
+"isin": "IE00B579F325",
+"symbol": "SGLD.MI",
+"name": "Invesco Physical Gold ETC",
+"type": "ETF"
+},
+{
+"isin": "IE00BF4RFH31",
+"symbol": "IUSN.DE",
+"name": "iShares MSCI World Small Cap UCITS ETF USD (Acc)",
+"type": "ETF"
+},
+{
+"isin": "IE00B53L4X51",
+"symbol": "CSMIB.MI",
+"name": "iShares VII PLC - iShares FTSE MIB ETF EUR Acc",
+"type": "ETF"
+},
+{
+"isin": "IE00B3F81R35",
+"symbol": "IEAC.L",
+"name": "iShares Core € Corp Bond UCITS ETF EUR (Dist)",
+"type": "ETF"
+},
+{
+"isin": "IE00B4WXJJ64",
+"symbol": "SEGA.MI",
+"name": "iShares Core € Govt Bond UCITS ETF EUR (Dist)",
+"type": "ETF"
+},
+{
+"isin": "LU0290358497",
+"symbol": "XEON.DE",
+"name": "Xtrackers II EUR Overnight Rate Swap UCITS ETF 1C",
+"type": "ETF"
+},
+{
+"isin": "IE00BZ163G84",
+"symbol": "VECP.MI",
+"name": "Vanguard EUR Corporate Bond UCITS ETF",
+"type": "ETF"
+},
+{
+"isin": "IE00B3VVMM84",
+"symbol": "VFEM.MI",
+"name": "Vanguard FTSE Emerging Markets UCITS ETF USD Distributing",
+"type": "ETF"
+},
+{
+"isin": "IE00BK5BR733",
+"symbol": "VFEA.DE",
+"name": "Vanguard FTSE Emerging Markets UCITS ETF USD Accumulation",
+"type": "ETF"
+},
+{
+"isin": "IE00B1XNHC34",
+"symbol": "INRG.MI",
+"name": "iShares Global Clean Energy Transition UCITS ETF USD (Dist)",
+"type": "ETF"
+},
+{
+"isin": "IE00BYZK4552",
+"symbol": "RBOT.MI",
+"name": "iShares Automation & Robotics UCITS ETF USD (Acc)",
+"type": "ETF"
+},
+{
+"isin": "IE00BGV5VN51",
+"symbol": "XAIX.DE",
+"name": "Xtrackers Artificial Intelligence & Big Data UCITS ETF 1C",
+"type": "ETF"
+},
+{
+"isin": "IE00BM67HT60",
+"symbol": "XDWT.MI",
+"name": "Xtrackers MSCI World Information Technology UCITS ETF 1C",
+"type": "ETF"
+},
+{
+"isin": "IE00BM67HL84",
+"symbol": "XDWF.MI",
+"name": "Xtrackers MSCI World Financials UCITS ETF 1C",
+"type": "ETF"
+},
+{
+"isin": "IE00BM67HK77",
+"symbol": "XDWH.MI",
+"name": "Xtrackers MSCI World Health Care UCITS ETF 1C",
+"type": "ETF"
+},
+{
+"isin": "IE00B0M62Q58",
+"symbol": "IWRD.MI",
+"name": "iShares MSCI World UCITS ETF USD (Dist)",
+"type": "ETF"
+},
+{
+"isin": "IE00B52MJY50",
+"symbol": "CSPXJ.MI",
+"name": "iShares VII PLC - iShares Core MSCI Pac ex-Jpn ETF USD Acc",
+"type": "ETF"
+},
+{
+"isin": "IE00B4L5YC18",
+"symbol": "IEMA.AS",
+"name": "iShares MSCI EM UCITS ETF USD (Acc)",
+"type": "ETF"
+},
+{
+"isin": "IE00BKX55T58",
+"symbol": "VEVE.MI",
+"name": "Vanguard FTSE Developed World UCITS ETF USD Distributing",
+"type": "ETF"
+},
+{
+"isin": "IE00B945VV12",
+"symbol": "VEUR.AS",
+"name": "Vanguard FTSE Developed Europe UCITS ETF",
+"type": "ETF"
+},
+{
+"isin": "LU1681043599",
+"symbol": "CW8.PA",
+"name": "Amundi Index Solutions - Amundi MSCI World Swap UCITS ETF EUR Acc",
+"type": "ETF"
+},
+{
+"isin": "LU1681044720",
+"symbol": "540J.DE",
+"name": "Amundi Index Solutions - Amundi MSCI Switzerland UCITS ETF-C EUR",
+"type": "ETF"
+},
+{
+"isin": "LU1079841273",
+"symbol": "USCP.DE",
+"name": "Ossiam Lux - Ossiam Shiller Barclays Cape US Sector Value TR 1C (EUR)",
+"type": "ETF"
+},
+{
+"isin": "IE00BLRPRL42",
+"symbol": "QQQ3.MI",
+"name": "WisdomTree NASDAQ 100 3x Daily Leveraged",
+"type": "ETF"
+},
+{
+"isin": "IE00B6R52259",
+"symbol": "SSAC.AS",
+"name": "iShares MSCI All Country World UCITS ETF USD Acc",
+"type": "ETF"
+},
+{
+"isin": "DE000A0S9GB0",
+"symbol": "4GLD.DE",
+"name": "Xetra-Gold",
+"type": "EQUITY"
+},
+{
+"isin": "IE00BDBRDM35",
+"symbol": "0GGH.L",
+"name": "iShares III Public Limited Company - iShares Global Aggregate Bond UCITS ETF",
+"type": "ETF"
+},
+{
+"isin": "IE00B1FZS798",
+"symbol": "IBTM.MI",
+"name": "iShares $ Treasury Bond 7-10yr UCITS ETF USD (Dist)",
+"type": "ETF"
+},
+{
+"isin": "IE00B5L8K969",
+"symbol": "CSEMAS.MI",
+"name": "iShares VII PLC - iShares MSCI EM Asia ETF USD Acc",
+"type": "ETF"
+},
+{
+"isin": "IE00BP3QZ825",
+"symbol": "IWMO.MI",
+"name": "iShares Edge MSCI World Momentum Factor UCITS ETF USD (Acc)",
+"type": "ETF"
+},
+{
+"isin": "IE00BP3QZ601",
+"symbol": "IWQU.MI",
+"name": "iShares Edge MSCI World Quality Factor UCITS ETF USD (Acc)",
+"type": "ETF"
+},
+{
+"isin": "IE00BD4TXV59",
+"symbol": "UETW.DE",
+"name": "UBS Core MSCI World UCITS ETF USD acc",
+"type": "ETF"
+},
+{
+"isin": "IE00B8GKDB10",
+"symbol": "VHYL.MI",
+"name": "Vanguard FTSE All-World High Dividend Yield UCITS ETF USD Distributing",
+"type": "ETF"
+},
+{
+"isin": "IE00BYYHSQ67",
+"symbol": "QDVW.DE",
+"name": "iShares MSCI World Quality Dividend Advanced UCITS ETF USD (Dist)",
+"type": "ETF"
+},
+{
+"isin": "IE00BYXG2H39",
+"symbol": "2B70.DE",
+"name": "iShares Nasdaq US Biotechnology UCITS ETF USD (Acc)",
+"type": "ETF"
+},
+{
+"isin": "LU0908500753",
+"symbol": "MEUD.PA",
+"name": "Amundi Core Stoxx Europe 600 UCITS ETF Acc",
+"type": "ETF"
+},
+{
+"isin": "IE00B14X4M10",
+"symbol": "INAA.MI",
+"name": "iShares MSCI North America UCITS ETF USD (Dist)",
+"type": "ETF"
+},
+{
+"isin": "IE00BG0J4C88",
+"symbol": "LOCK.MI",
+"name": "iShares Digital Security UCITS ETF USD Acc",
+"type": "ETF"
+},
+{
+"isin": "IE00B3YCGJ38",
+"symbol": "SPXS.MI",
+"name": "Invesco S&P 500 UCITS ETF",
+"type": "ETF"
+},
+{
+"isin": "IE00BYVQ9F29",
+"symbol": "NQSE.DE",
+"name": "iShares VII PLC - iShares NASDAQ 100 ETF EUR Hdg Acc",
+"type": "ETF"
+},
+{
+"isin": "IE00B4L5YX21",
+"symbol": "IJPA.AS",
+"name": "iShares Core MSCI Japan IMI UCITS ETF USD (Acc)",
+"type": "ETF"
+},
+{
+"isin": "IE00B02KXH56",
+"symbol": "IJPN.MI",
+"name": "iShares MSCI Japan UCITS ETF USD (Dist)",
+"type": "ETF"
+},
+{
+"isin": "IE00BMC38736",
+"symbol": "SMH.MI",
+"name": "VanEck Semiconductor UCITS ETF",
+"type": "ETF"
+},
+{
+"isin": "IE00BJ5JPG56",
+"symbol": "ICGA.DE",
+"name": "iShares MSCI China UCITS ETF USD Acc",
+"type": "ETF"
+},
+{
+"isin": "IE00BYZK4776",
+"symbol": "HEAL.MI",
+"name": "iShares Healthcare Innovation UCITS ETF USD (Acc)",
+"type": "ETF"
+},
+{
+"isin": "IE00BDR5HM97",
+"symbol": "XUHY.MI",
+"name": "Xtrackers USD High Yield Corporate Bond UCITS ETF 1D",
+"type": "ETF"
+},
+{
+"isin": "IE00B6R51Z18",
+"symbol": "IS0D.DE",
+"name": "iShares Oil & Gas Exploration & Production UCITS ETF USD (Acc)",
+"type": "ETF"
+}
+]

@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+builder/.cache/
+builder/build.log
+.claude/
+*.xlsx

@@ -1,0 +1,24 @@
+# Instruments included in the data pack, besides the ~60 popular ETFs of catalog_seed.json.
+# One ISIN (or ticker for crypto, e.g. BTC-EUR) per line. Bonds are detected automatically.
+# Add a line and the next nightly update includes it.
+
+# stocks
+US0231351067
+NL0011585146
+US84615Q1031
+IT0003121677
+AU000000DRO2
+IT0005717696
+US0079031078
+CA4509131088
+DE0008404005
+FR0000120628
+
+# crypto
+BTC-EUR
+ETH-EUR
+
+# bonds
+US68389XCV55
+US70450YAM57
+XS2800678224
