@@ -221,7 +221,9 @@ const MAPPER = (() => {
     const P = ENGINE.pack().proxies || {};
     let ext = rOwn.slice(), extStart = mIdx(ownStart);
     const used = [];
-    for (const [sym, div, label] of chainFor(kind, name, q, lev)) {
+    // a single stock with 15+ years of its own is not extended: decades of market-like growth would hide its own record
+    const chain = kind === "stock" && rOwn.length >= 180 ? [] : chainFor(kind, name, q, lev);
+    for (const [sym, div, label] of chain) {
       const px = P[sym]; if (!px) continue;
       let pr = px.r.slice(), note = label;
       const ps = mIdx(px.start);

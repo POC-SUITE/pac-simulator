@@ -104,9 +104,16 @@ def _vol_scale(asset, proxy_symbol):
         return 2.0
 
 
+# a single stock with this much history of its own is not extended: borrowing decades of
+# market-like growth would hide its own record (e.g. Stellantis/Peugeot, +1%/yr since 2000)
+STOCK_OWN_MONTHS = 180
+
+
 def extend(asset, returns, ter=0.0):
     """Returns (extended monthly returns, info) by prepending proxy history."""
     chain = chain_for(asset)
+    if asset.get("kind") == "stock" and len(returns) >= STOCK_OWN_MONTHS:
+        chain = []
     out = returns.copy()
     used = []
     lev = leverage(asset.get("name")) if asset.get("kind", "etf") == "etf" else 1.0
