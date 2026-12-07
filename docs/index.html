@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="PAC Simulator">
-<link rel="stylesheet" href="style.css?v=20261128e">
+<link rel="stylesheet" href="style.css?v=20261207a">
 <script>document.documentElement.dataset.theme = localStorage.getItem("theme") || "light";</script>
 </head>
 <body>
@@ -29,9 +29,10 @@
   <div id="p-main-badge" class="badge-main" hidden>★ Main portfolio</div>
 
   <nav class="nav">
-    <button data-page="home" class="active"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Dashboard</button>
-    <button data-page="holdings"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Holdings</button>
-    <button data-page="forecast"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Advanced</button>
+    <button data-page="products"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><span class="step">1</span>Products</button>
+    <button data-page="holdings"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="step">2</span>Portfolio</button>
+    <button data-page="home" class="active"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span class="step">3</span>Dashboard</button>
+    <button data-page="forecast"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="step">4</span>Advanced</button>
   </nav>
 
   <div class="side-foot">
@@ -46,6 +47,47 @@
 
 <!-- ============================================================ MAIN -->
 <main class="main">
+
+<!-- ------------------------------------------------ PRODUCTS -->
+<section class="page" id="page-products" hidden>
+  <header class="page-head">
+    <div><h1>Products</h1><p class="sub">The ETFs, stocks, crypto and bonds the app knows. Add any other one with its ISIN: the app looks it up on the internet by itself.</p></div>
+  </header>
+
+  <div class="card" id="bridge-card" hidden>
+    <div class="card-head"><h2>Set up the data bridge</h2><span class="muted">once, a few minutes</span></div>
+    <p class="desc">Browsers aren't allowed to read Yahoo Finance directly, so the app asks a tiny free "bridge" on Cloudflare to do it.
+      Paste its address here (it looks like <code>https://pac-bridge.your-name.workers.dev</code>).</p>
+    <div class="map-row">
+      <input id="bridge-url" placeholder="https://pac-bridge.…workers.dev" autocomplete="off">
+      <button class="primary" id="bridge-save">Save and test</button>
+    </div>
+    <p class="map-status" id="bridge-status"></p>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>Add a product</h2><span class="muted" id="bridge-info"></span></div>
+    <div class="map-row">
+      <input id="map-q" placeholder="ISIN (best), e.g. IE00BJ0KDQ92 · or a ticker, e.g. MSFT" autocomplete="off" spellcheck="false">
+      <button class="primary" id="map-go">Find and add</button>
+    </div>
+    <p class="map-status" id="map-status"></p>
+    <p class="note">The app finds the listing with the longest history, downloads all its prices, converts them to euro and, for young
+      products, adds the history of an index of the same market back to 1972 (so the forecast includes past crises). It takes a few seconds.
+      Products you add stay in this browser; their prices refresh by themselves once a day when you open the app.</p>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>Added by you</h2><button class="ghost small" id="prod-refresh">↻ Update prices</button></div>
+    <div class="table-wrap"><table class="grid" id="prod-mine"></table></div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>Already in the app</h2><input id="prod-filter" class="filter" placeholder="Filter…" autocomplete="off"></div>
+    <p class="card-sub" id="prod-base-sub"></p>
+    <div class="table-wrap prod-base"><table class="grid" id="prod-base"></table></div>
+  </div>
+</section>
 
 <!-- ------------------------------------------------ HOME -->
 <section class="page" id="page-home">
@@ -94,6 +136,17 @@
   </div>
 
 
+  <div class="card" id="plan-card">
+    <div class="card-head"><div><h2>Reach your goal</h2><p class="card-sub">how much to put in each month to get there in time</p></div></div>
+    <div class="plan-row">
+      <label>I want <span class="inline">€ <input id="plan-target" type="number" min="0" step="1000" placeholder="e.g. 50000"></span></label>
+      <label>in <span class="inline"><input id="plan-years" type="number" min="1" max="50" step="1"> years</span></label>
+      <label>with <select id="plan-prob"><option value="0.5">a 50% chance (most likely)</option><option value="0.75" selected>a 75% chance</option><option value="0.9">a 90% chance (safe side)</option></select></label>
+      <button class="primary" id="plan-go">Work it out</button>
+    </div>
+    <div id="plan-out"></div>
+  </div>
+
   <div class="grid-2-1">
     <div class="card" id="pac-card">
       <div class="card-head">
@@ -137,7 +190,10 @@
       <button data-tab="compare">Compare profiles</button>
     </div>
   </header>
-  <p class="note adv-note">Forecast settings (horizon, goal, inflation, crises, market climate) are on the Dashboard.</p>
+  <div class="adv-bar">
+    <label>Forecast horizon <span class="inline"><input class="hz-years" type="number" min="1" max="50" step="1"> years</span></label>
+    <span class="note">Goal, inflation, crises and market climate are on the Dashboard.</span>
+  </div>
 
   <div class="tab" id="tab-forecast-holdings">
     <div class="card">
@@ -246,7 +302,11 @@
 <!-- ------------------------------------------------ HOLDINGS -->
 <section class="page" id="page-holdings" hidden>
   <header class="page-head">
-    <div><h1>Holdings</h1><p class="sub">What you own, your monthly plans and the assumptions</p></div>
+    <div><h1>Portfolio</h1><p class="sub">What you own: ISIN, what you paid, what it's worth today and your monthly plan. The app works out the rest.</p></div>
+  </header>
+
+  <details class="card more" id="prof-more">
+    <summary>Profile, Excel and statement check</summary>
     <div class="row-actions">
       <button class="ghost small" id="p-new">+ New profile</button>
       <button class="ghost small" id="p-dup">Duplicate</button>
@@ -259,9 +319,8 @@
       <button class="ghost small" id="p-code-copy" title="A short text code of this profile: send it to your phone and paste it there">Copy profile code</button>
       <button class="ghost small" id="p-code-paste" title="Add a profile from a code copied on another device">Paste profile code</button>
     </div>
-  </header>
 
-  <div class="card excel-bar">
+  <div class="excel-bar">
     <div><b>Excel</b> <span class="muted">fill in your holdings in Excel and load them here: only ISIN and current value are required</span></div>
     <div class="row-actions">
       <button class="ghost small" id="x-template">⬇ Empty template</button>
@@ -271,17 +330,18 @@
     </div>
   </div>
 
-  <div class="card">
+  <div>
     <input id="p-note" class="note-input" placeholder="Notes on this profile (e.g. what-if: +€50/month on MSCI World, no Nasdaq)">
     <p class="saved" id="p-saved"></p>
   </div>
 
-  <div class="card" id="recon-card">
+  <div id="recon-card">
     <div class="card-head"><h2>Check against your statement</h2><span class="muted" id="recon-sub"></span></div>
     <div class="table-wrap"><table class="grid" id="recon"></table></div>
     <p class="note">Type the totals printed on your broker statement (or fill the <b>Statement</b> sheet of the Excel file):
       each section shows ✓ when the holdings add up to the cent.</p>
   </div>
+  </details>
 
   <div class="hold-bar" id="hold-bar" hidden>
     <span><b>Unsaved changes</b> · the forecast updates when you save</span>
@@ -292,30 +352,29 @@
     <div class="card-head">
       <h2>Holdings</h2>
       <div class="row-actions">
-        <button class="ghost small" data-add="etf">+ ETF</button>
-        <button class="ghost small" data-add="stock">+ Stock</button>
-        <button class="ghost small" data-add="bond">+ Bond</button>
-        <button class="ghost small" data-add="crypto">+ Crypto</button>
+        <button class="primary small" data-add="etf">+ Add product (ISIN)</button>
+        <button class="ghost small" data-add="cash">+ Cash</button>
         <button class="ghost small" data-add="private">+ Private markets</button>
         <button class="ghost small" data-add="manual">+ Fixed return</button>
-        <button class="ghost small" data-add="cash">+ Cash</button>
+        <label class="switch small-switch" title="Show the columns with the assumptions (type, expected return, volatility, tax…). The app fills them by itself: change them only to override."><input id="show-adv" type="checkbox"><span class="track"></span><span>Assumptions</span></label>
       </div>
     </div>
     <div class="table-wrap">
       <table id="assets" class="grid editor">
         <thead><tr>
-          <th></th><th>Type</th><th>Name</th><th>ISIN / ticker</th>
-          <th class="num">Value €</th><th class="num" title="What you paid in total for it (on Trade Republic: average buy-in price × units). Only used to compute the tax if you sell. Optional.">Paid €</th><th class="num">Monthly €</th>
-          <th class="num" title="Leave empty: the app works it out">Exp. return %</th>
-          <th class="num">Volatility %</th><th class="num" title="Share taxed at 12.5% instead of 26%">Gov. bonds %</th>
-          <th class="num" title="Override the capital-gains tax rate (e.g. crypto 33%)">Tax %</th>
-          <th title="Long-history stand-in">Proxy</th><th class="num">Weight</th><th></th>
+          <th></th><th>Name</th><th>ISIN / ticker</th>
+          <th class="num" title="What you paid in total for it (on Trade Republic: average buy-in price × units). Only used to compute your gain and the tax if you sell. Optional.">Paid €</th>
+          <th class="num">Value today €</th><th class="num">Monthly €</th>
+          <th class="adv">Type</th><th class="num adv" title="Leave empty: the app works it out">Exp. return %</th>
+          <th class="num adv">Volatility %</th><th class="num adv" title="Share taxed at 12.5% instead of 26%">Gov. bonds %</th>
+          <th class="num adv" title="Override the capital-gains tax rate (e.g. crypto 33%)">Tax %</th>
+          <th class="adv" title="Long-history stand-in">Proxy</th><th class="num">Weight</th><th></th>
         </tr></thead>
         <tbody></tbody><tfoot></tfoot>
       </table>
     </div>
-    <p class="note"><b>ISIN / ticker</b>: start typing an ISIN, a name ("msci world", "ferrari") or a ticker and pick a suggestion.
-      <b>Exp. return</b>: leave it empty and the app works it out: real price history for ETFs, stocks and crypto; yield to maturity
+    <p class="note"><b>ISIN / ticker</b>: type the ISIN (or a name, e.g. "msci world") and pick a suggestion. A product the app doesn't know
+      yet is looked up on the internet by itself (Products page). <b>Assumptions</b> (switch above): <b>Exp. return</b>: leave it empty and the app works it out: real price history for ETFs, stocks and crypto; yield to maturity
       (from coupon, maturity and price) for bonds; listed private equity for private markets; the ECB deposit rate for cash.
       Type a value only to override it. <b>Paid</b>: what you paid in total for the holding (optional). It is not a fee: tax is due only
       when you sell, on value minus what you paid; if empty, the app assumes you paid today's value (no tax on past gains).
@@ -387,9 +446,10 @@
 </dialog>
 
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="engine.js?v=20261128e"></script>
-<script src="backend.js?v=20261128e"></script>
-<script src="charts.js?v=20261128e"></script>
-<script src="app.js?v=20261128e"></script>
+<script src="engine.js?v=20261207a"></script>
+<script src="mapper.js?v=20261207a"></script>
+<script src="backend.js?v=20261207a"></script>
+<script src="charts.js?v=20261207a"></script>
+<script src="app.js?v=20261207a"></script>
 </body>
 </html>

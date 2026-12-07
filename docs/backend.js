@@ -54,6 +54,35 @@ const BACKEND = (() => {
       portfolio: structuredClone(portfolio), last_result: null, created_at: now(), updated_at: now() };
     d.profiles.push(p); d.active = p.id; save(d); return p;
   }
+  // ------------------------------------------------------------ products mapped in this browser (Products page)
+  const PKEY = "pac-simulator-products-v1";
+  let products = null, productsVer = 1, sentVer = 0;
+  function prodDb() {
+    if (!products) { try { products = JSON.parse(localStorage.getItem(PKEY)); } catch (e) { products = null; }
+      products = products && products.instruments ? products : { instruments: {}, bonds: {} }; }
+    return products;
+  }
+  function prodSave() {
+    try { localStorage.setItem(PKEY, JSON.stringify(products)); }
+    catch (e) { throw new Error("The browser storage is full: remove some mapped products you don't use."); }
+    productsVer++; ENGINE.setCustom(products);
+  }
+  function productRow(k, x, custom) {
+    const st = x.stats || {};
+    return { key: k, name: x.name, symbol: x.symbol, kind: x.kind, custom, mapped_at: x.mapped_at || null, last_date: x.last_date,
+      start: (st.start || "").slice(0, 7), ext_start: x.ext_start, proxies: (x.proxies || []).map(p => p.label),
+      cagr: st.cagr_full, vol: st.vol, quoted: x.quoted || null };
+  }
+  async function mapProduct(q) {
+    const Q = (q || "").trim().toUpperCase(), k = ENGINE.pack().byKey[Q] || (ENGINE.pack().bonds[Q] ? Q : null);
+    if (k && ENGINE.isBase(k)) throw new Error(`${ENGINE.pack().instruments[k]?.name || Q} is already in the app: add it straight to your portfolio.`);
+    const res = await MAPPER.map(q);
+    const d = prodDb();
+    if (res.bond) { d.bonds[res.key] = res.bond; prodSave(); return { key: res.key, bond: res.bond, kind: "bond", name: `${res.bond.issuer} ${res.bond.coupon}% ${res.bond.maturity.slice(0, 4)}` }; }
+    d.instruments[res.key] = res; prodSave();
+    return productRow(res.key, res, true);
+  }
+
   const sorted = d => [...d.profiles].sort((a, b) => (b.is_main - a.is_main) || a.name.localeCompare(b.name));
 
   // ------------------------------------------------------------ profile code (PAC1:… = zlib + base64url, same as before)
@@ -244,7 +273,7 @@ const BACKEND = (() => {
         } else {
           a.kind = kind || (/^[A-Z]{2}[A-Z0-9]{9}\d$/.test(code) ? "etf" : "stock");
           a.name = name || code;
-          if (!kind) report.push({ row: rowN, code, msg: "Not in the data pack yet: imported as an ETF and simulated with a similar index. Change its type in Holdings if it is a private fund or a bond." });
+          if (!kind) report.push({ row: rowN, code, msg: "Not mapped yet: imported as an ETF and simulated with a similar index until you map it on the Products page. Change its type in Holdings if it is a private fund or a bond." });
         }
       } else { a.kind = kind || "manual"; report.push({ row: rowN, code: name, msg: "No ISIN: imported as Fixed return; set its expected return in Holdings." }); }
       if (a.kind === "crypto") a.tax = 0.33;
@@ -313,11 +342,13 @@ const BACKEND = (() => {
   async function heavy(fn, ...args) {
     if (!worker) { await tick(); return ENGINE[fn](...args); }
     const id = ++wSeq;
-    return new Promise((resolve, reject) => { wPending.set(id, { resolve, reject }); worker.postMessage({ id, fn, args, url: ENGINE.dataUrl() }); });
+    return new Promise((resolve, reject) => { wPending.set(id, { resolve, reject }); const custom = sentVer !== productsVer ? prodDb() : undefined; sentVer = productsVer;
+      worker.postMessage({ id, fn, args, url: ENGINE.dataUrl(), custom }); });
   }
 
   async function call(path, opts = {}) {
     await ENGINE.load();
+    if (!products) ENGINE.setCustom(prodDb());
     const method = (opts.method || "GET").toUpperCase();
     const body = opts.body ? JSON.parse(opts.body) : {};
     const [route, qs] = path.split("?");
@@ -352,6 +383,31 @@ const BACKEND = (() => {
     if (route === "/api/profiles/import_code") return importDoc(d, await decode(body.code));
     if (route === "/api/profiles/import") return importDoc(d, body);
     if (route === "/api/prefs") { if (method === "PUT") { d.prefs = { ...(d.prefs || {}), ...body }; save(d); } return d.prefs || {}; }
+    if (route === "/api/products" && method === "GET") {
+      const pk = ENGINE.pack(), d = prodDb();
+      const mine = Object.entries(d.instruments).map(([k, x]) => productRow(k, x, true))
+        .concat(Object.entries(d.bonds).map(([k, b]) => ({ key: k, name: `${b.issuer} ${b.coupon}% ${b.maturity.slice(0, 4)}`, kind: "bond", custom: true, maturity: b.maturity })));
+      const base = Object.entries(pk.instruments).filter(([k]) => ENGINE.isBase(k)).map(([k, x]) => productRow(k, x, false))
+        .concat(Object.entries(pk.bonds).filter(([k]) => ENGINE.isBase(k)).map(([k, b]) => ({ key: k, name: `${b.issuer} ${b.coupon}% ${b.maturity.slice(0, 4)}`, kind: "bond", custom: false, maturity: b.maturity })));
+      return { bridge: MAPPER.bridge(), built: pk.built, mine, base };
+    }
+    if (route === "/api/products/map") return mapProduct(body.q);
+    if ((m = route.match(/^\/api\/products\/([^/]+)$/)) && method === "DELETE") {
+      const d = prodDb(), k = decodeURIComponent(m[1]); delete d.instruments[k]; delete d.bonds[k]; prodSave(); return { ok: true };
+    }
+    if (route === "/api/products/refresh") {      // prices of mapped products older than a day
+      const d = prodDb(), out = [];
+      for (const [k, x] of Object.entries(d.instruments)) {
+        if (x.mapped_at && Date.now() - new Date(x.mapped_at) < 20 * 3600e3 && !body.force) continue;
+        try { d.instruments[k] = await MAPPER.map(k); out.push(k); } catch (e) { /* keep the old copy */ }
+      }
+      if (out.length) prodSave();
+      return { refreshed: out };
+    }
+    if (route === "/api/bridge") {
+      if (method === "PUT") { if (body.url) await MAPPER.test(body.url); MAPPER.setBridge(body.url || ""); }
+      return { url: MAPPER.bridge() };
+    }
     if (route === "/api/search") return ENGINE.search(q.get("q"));
     if (route === "/api/resolve") return ENGINE.resolve(q.get("q"));
     if (route === "/api/simulate") {
@@ -359,6 +415,7 @@ const BACKEND = (() => {
       if (body.profile_id) { const p = d.profiles.find(x => x.id === +body.profile_id); if (p) { p.portfolio = body.save || body.portfolio; p.last_result = snapshot(r); p.updated_at = now(); save(d); } }
       return r;
     }
+    if (route === "/api/plan") return heavy("planGoal", body.portfolio, +body.target, +body.prob);
     if (route === "/api/analysis") return heavy("analyze", body.portfolio);
     if (route === "/api/exposure") return heavy("exposure", body.portfolio);
     if (route === "/api/past") return heavy("pastValue", body.portfolio);

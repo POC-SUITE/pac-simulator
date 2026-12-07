@@ -47,14 +47,28 @@ const ENGINE = (() => {
     const r = await fetch(url, { cache: "no-cache" });
     if (!r.ok) throw new Error("Could not load the market data (" + r.status + ")");
     PACK = await r.json();
+    BASE = { instruments: PACK.instruments, bonds: PACK.bonds, catalog: PACK.catalog };
+    setCustom(CUSTOM);
+    return PACK;
+  }
+  /* Products mapped in the browser (Products page): merged with the nightly data pack.
+     The pack wins when both have the same ISIN. */
+  let BASE = null, CUSTOM = { instruments: {}, bonds: {} };
+  function setCustom(c) {
+    CUSTOM = c || { instruments: {}, bonds: {} };
+    if (!PACK) return;
+    const ci = Object.fromEntries(Object.entries(CUSTOM.instruments || {}).filter(([k]) => !BASE.instruments[k]));
+    PACK.instruments = { ...BASE.instruments, ...ci };
+    PACK.bonds = { ...(CUSTOM.bonds || {}), ...BASE.bonds };
+    PACK.catalog = BASE.catalog.concat(Object.entries(ci).map(([k, v]) => [k, v.symbol, v.name, v.kind]));
     PACK.byKey = {};
     for (const [k, v] of Object.entries(PACK.instruments)) {
       PACK.byKey[k.toUpperCase()] = k;
       PACK.byKey[v.symbol.toUpperCase()] = k;
       if (v.kind === "crypto") PACK.byKey[v.symbol.replace(/-EUR$/i, "").toUpperCase()] = k;
     }
-    return PACK;
   }
+  const isBase = k => !!(BASE && (BASE.instruments[k] || BASE.bonds[k]));
   const pack = () => PACK;
   function instKey(a) {
     for (const c of [a.isin, a.symbol]) { if (c && PACK.byKey[String(c).toUpperCase()]) return PACK.byKey[String(c).toUpperCase()]; }
@@ -198,7 +212,7 @@ const ENGINE = (() => {
       if (!PRICED.has(a.kind)) return a;
       const s = seriesFor(a, extend);
       if (!s) { warnings.push(`${a.name}: not in the data pack and no stand-in: using a fixed ${((+a.annual_return || 0) * 100).toFixed(1)}% return.`); return { ...a, kind: "manual" }; }
-      if (s.standin && !a._private) warnings.push(`${a.name}: not in the data pack yet, simulated with the ${s.standin}. Add its ISIN to builder/instruments.txt on GitHub to use its real history.`);
+      if (s.standin && !a._private) warnings.push(`${a.name}: not mapped yet, simulated with the ${s.standin}. Map it on the Products page to use its real history.`);
       series[a.id] = s;
       const base = s.x && s.x.stats ? { ...s.x.stats } : {};
       if (!s.own && s.x && s.x.proxies && s.x.proxies.length) Object.assign(base, extStats(s), { proxies: s.x.proxies });
@@ -406,13 +420,46 @@ const ENGINE = (() => {
     return Math.pow(1 + mid, 12) - 1;
   }
 
+  // ------------------------------------------------------------ goal planner
+  /* Smallest total monthly amount that reaches `target` by the end of the horizon with chance `prob`.
+     Extra money is split like the current monthly plan (or like the holdings, if there is no plan yet). */
+  function planGoal(pf, target, prob) {
+    const st = { ...(pf.settings || {}), target, _maxSims: 1500 };
+    const assets = (pf.assets || []).filter(a => a.enabled !== false);
+    if (!assets.length) throw new Error("Add your holdings first (Portfolio page)");
+    const curM = assets.reduce((t, a) => t + (+a.monthly || 0), 0);
+    let w, by = "plan";
+    if (curM > 0) w = assets.map(a => (+a.monthly || 0) / curM);
+    else {
+      by = "holdings";
+      const inv = assets.filter(a => a.kind !== "cash"), tv = inv.reduce((t, a) => t + (+a.value || 0), 0);
+      w = assets.map(a => a.kind === "cash" ? 0 : tv > 0 ? (+a.value || 0) / tv : 1 / inv.length);
+    }
+    const runs = {};
+    const chance = M => {
+      const k = Math.round(M * 100) / 100;
+      if (runs[k] == null) runs[k] = sim({ settings: st, assets: assets.map((a, i) => ({ ...a, monthly: k * w[i] })) }, !!st.climate);
+      return runs[k].summary.prob_target;
+    };
+    const H = Math.max(1, parseInt(st.months || 36));
+    const probNow = sim({ settings: st, assets }, !!st.climate).summary.prob_target;
+    const base = { target, prob, months: H, current_monthly: curM, prob_now: probNow, split_by: by,
+      real: st.inflation_auto !== false };
+    const split = M => assets.map((a, i) => ({ id: a.id, name: a.name, monthly: M * w[i] }));
+    if (chance(0) >= prob) return { ...base, monthly: 0, split: split(0) };
+    let lo = 0, hi = Math.max(50, curM || target / H);
+    while (chance(hi) < prob) { lo = hi; hi *= 2; if (hi > 1e6) return { ...base, impossible: true, monthly: hi, split: [] }; }
+    for (let i = 0; i < 14 && hi - lo > Math.max(1, hi * 0.005); i++) { const mid = (lo + hi) / 2; if (chance(mid) >= prob) hi = mid; else lo = mid; }
+    return { ...base, monthly: hi, split: split(hi) };
+  }
+
   // ------------------------------------------------------------ per-holding forecasts
   function sourceOf(a, r) {
     const x = r.assets[0] || {}, auto = x.auto;
     if (auto) return { listed_pe: "Listed private equity (no public price for private funds)", ytm: "Yield to maturity of the bond",
       distressed: "Bond priced like a default", ecb: "ECB deposit rate", fallback: "Prudent assumption (data missing)" }[auto.method] || "Automatic";
     if (!PRICED.has(x.kind)) return "Return set by you";
-    if ((r.warnings || []).some(w => /stand-in/.test(w))) return "Index stand-in (not in the data pack yet)";
+    if ((r.warnings || []).some(w => /stand-in/.test(w))) return "Index stand-in (not mapped yet)";
     const st = x.stats || {};
     if (st.proxies && st.proxies.length && st.ext_start) return `Real history since ${String(st.start || "").slice(0, 4)}, index since ${String(st.ext_start).slice(0, 4)}`;
     return `Real history since ${String(st.start || "").slice(0, 4)}`;
@@ -674,7 +721,7 @@ const ENGINE = (() => {
     const out = { asset: a };
     if (!PRICED.has(a.kind)) return out;
     const x = inst(a);
-    if (!x) { out.error = "This product is not in the data pack yet, so there is no price chart. Add its ISIN to builder/instruments.txt on GitHub."; return out; }
+    if (!x) { out.error = "This product is not mapped yet, so there is no price chart. Map it on the Products page."; return out; }
     const extend = (pf.settings || {}).extend_history !== false;
     const s = returnsOf(a, extend), own = returnsOf({ ...a, proxy: "no" }, false);
     const m0 = mIdx(x.m.start), wStart = new Date(x.w.start + "T00:00:00");
@@ -698,8 +745,9 @@ const ENGINE = (() => {
     const k = PACK.byKey[(q || "").trim().toUpperCase()];
     if (k) { const x = PACK.instruments[k]; return { symbol: x.symbol, name: x.name, kind: x.kind, stats: x.stats, query: q }; }
     if (PACK.bonds[(q || "").trim().toUpperCase()]) { const b = PACK.bonds[q.trim().toUpperCase()]; return { symbol: null, name: `${b.issuer} ${b.coupon}% ${b.maturity.slice(0, 4)}`, kind: "bond", query: q }; }
-    throw new Error("Not in the data pack yet: it will be simulated with a similar index. Ask to add it (builder/instruments.txt on GitHub) to use its real history.");
+    const e = new Error("Not mapped yet: it will be simulated with a similar index until you map it on the Products page.");
+    e.notMapped = true; throw e;
   }
 
-  return { load, dataUrl, pack, simulate, pastValue, analyze, exposure, holding, holdingsForecast, holdingForecast, search, resolve, prepare, PRICED };
+  return { load, dataUrl, setCustom, isBase, pack, planGoal, simulate, pastValue, analyze, exposure, holding, holdingsForecast, holdingForecast, search, resolve, prepare, PRICED };
 })();

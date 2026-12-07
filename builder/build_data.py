@@ -168,6 +168,24 @@ def main():
     pe["r"], pe["ext_start"] = [r5(v) for v in ext.values], month(ext.index[0])
     pack["standins"]["private"] = pe
 
+    # index histories in EUR (monthly, price only) and the USD/EUR rate since 1971: the app uses them
+    # to extend the history of products it maps by itself, in the browser
+    syms = {sym for _, chain in proxies.RULES for sym, _, _ in chain}
+    syms |= {sym for sym, _, _ in proxies._WORLD + proxies._US}
+    syms |= {sym for chain in proxies._LEV_BASE.values() for sym, _, _ in chain}
+    pack["proxies"] = {}
+    for sym in sorted(syms):
+        try:
+            r = proxies._proxy_monthly_eur(sym, 0.0)
+            pack["proxies"][sym] = {"start": month(r.index[0]), "r": [r5(v) for v in r.values]}
+        except Exception as ex:
+            print("  proxy failed", sym, ex)
+    try:
+        fx = data.usd_per_eur_monthly()
+        pack["fx_usd"] = {"start": month(fx.index[0]), "v": [r5(v) for v in fx.values]}
+    except Exception as ex:
+        print("  fx failed", ex)
+
     def safe(fn, *a):
         try:
             return fn(*a)

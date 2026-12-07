@@ -43,7 +43,8 @@ let portfolio = null, profileId = null, profileList = [];
 let lastResult = null, lastExposure = null, lastPast = null, lastAnalysis = null;
 const pacState = { pct: {}, extra: new Set() };   // My PAC editing state
 let perfYears = 5, timer = null, runId = 0;
-let holdDirty = false;   // Holdings edited but not saved: nothing is recalculated until "Save changes"
+let holdDirty = false;
+let bridgeUrl = "", productsDirty = true;   // data bridge (Products page) and whether the product list must be reloaded   // Holdings edited but not saved: nothing is recalculated until "Save changes"
 let prefs = {}, prefTimer = null;
 const pref = (k, d) => prefs[k] ?? localStorage.getItem(k) ?? d;
 function setPref(k, v) {
@@ -65,6 +66,7 @@ function showPage(name) {
   $$(".page").forEach(p => p.hidden = p.id !== "page-" + name);
   $$(".nav button").forEach(b => b.classList.toggle("active", b.dataset.page === name));
   setPref("page", name);
+  if (name === "products") loadProducts().catch(err => setMapStatus($("#map-status"), err.message, "err"));
   redrawVisible();
 }
 function showTab(group, name) {
@@ -85,6 +87,11 @@ function redrawVisible() {
 }
 
 // ================================================================ settings
+function syncHorizon() {
+  const y = (parseInt($("#s-years").value) || 0) + (parseInt($("#s-months").value) || 0) / 12;
+  $$(".hz-years").forEach(i => { if (document.activeElement !== i) i.value = +y.toFixed(1); });
+  if (document.activeElement !== $("#plan-years")) $("#plan-years").value = Math.max(1, Math.round(y));
+}
 function loadSettings() {
   const st = portfolio.settings;
   $("#s-years").value = Math.floor((st.months || 36) / 12);
@@ -93,6 +100,8 @@ function loadSettings() {
   $("#s-inflation").checked = st.inflation_auto !== false;
   $("#s-extend").checked = st.extend_history !== false;
   $("#s-climate").checked = !!st.climate;
+  if (document.activeElement !== $("#plan-target")) $("#plan-target").value = st.target ?? "";
+  syncHorizon();
 }
 function readSettings() {
   const st = portfolio.settings;
@@ -114,21 +123,22 @@ function rowHtml(a) {
   const gov = a.gov_share ? +(a.gov_share * 100).toFixed(1) : "";
   const tax = a.tax === null || a.tax === undefined || a.tax === "" || cash ? "" : +(a.tax * 100).toFixed(1);
   const tag = priced ? (a._err ? `<span class="tag err">${esc(a._err)}</span>` : a.symbol ? `<span class="tag ok">${esc(a.symbol)}</span>`
-    : a._busy ? `<span class="tag">looking up…</span>` : "") : "";
+    : a._busy ? `<span class="tag">${a._busy === "map" ? "new product: looking it up on the internet…" : "looking up…"}</span>` : "") : "";
+  const sub = [`<span class="kind-tag">${KIND_LABEL[k] || k}</span>`, statementLine(a)].filter(Boolean).join("");
   return `
     <td><input type="checkbox" data-f="enabled" ${a.enabled === false ? "" : "checked"} title="Include in the forecast"></td>
-    <td><select data-f="kind">${Object.entries(KIND_LABEL).map(([v, l]) => `<option value="${v}" ${v === k ? "selected" : ""}>${l}</option>`).join("")}</select></td>
-    <td><input class="name" data-f="name" value="${esc(a.name)}" ${priced ? 'data-ac="1" autocomplete="off"' : ""}>${statementLine(a) ? `<div class="sym">${statementLine(a)}</div>` : ""}</td>
+    <td><input class="name" data-f="name" value="${esc(a.name)}" ${priced ? 'data-ac="1" autocomplete="off"' : ""}><div class="sym">${sub}</div></td>
     <td>${k === "cash" || k === "manual" ? `<span class="sym">—</span>` : `<input class="isin" data-f="isin" value="${esc(a.isin || "")}"
-        placeholder="${priced ? "ISIN, name or ticker" : "ISIN (optional)"}" ${priced ? 'data-ac="1" autocomplete="off"' : ""}><div class="sym">${tag}</div>`}</td>
-    <td><input class="num" type="number" step="10" data-f="value" value="${a.value ?? 0}"></td>
+        placeholder="${priced || k === "bond" ? "ISIN, name or ticker" : "ISIN (optional)"}" ${priced ? 'data-ac="1" autocomplete="off"' : ""}><div class="sym">${tag}</div>`}</td>
     <td><input class="num" type="number" step="10" data-f="cost_basis" value="${a.cost_basis ?? ""}" placeholder="= value" ${cash ? "disabled" : ""}></td>
+    <td><input class="num" type="number" step="10" data-f="value" value="${a.value ?? 0}"></td>
     <td><input class="num" type="number" step="1" data-f="monthly" value="${a.monthly ?? 0}"></td>
-    <td><input class="num" type="number" step="0.1" data-f="annual_return" value="${ret}" placeholder="${priced ? "history" : AUTO_KINDS.has(k) ? "auto" : "0"}"><div class="sym auto-ret"></div></td>
-    <td><input class="num" type="number" step="0.5" data-f="volatility" value="${vol}" ${k === "manual" || k === "bond" || k === "private" ? "" : "disabled"} placeholder="${priced ? "hist." : AUTO_KINDS.has(k) ? "auto" : "0"}"></td>
-    <td><input class="num" type="number" step="1" min="0" max="100" data-f="gov_share" value="${gov}" ${k === "etf" || k === "manual" || k === "bond" ? "" : "disabled"} placeholder="0"></td>
-    <td><input class="num" type="number" step="0.5" data-f="tax" value="${tax}" ${cash ? "disabled" : ""} placeholder="${k === "crypto" ? "33" : "26"}"></td>
-    <td>${k === "etf" || k === "stock" ? `<input class="proxy" data-f="proxy" value="${a.proxy && a.proxy !== "auto" ? esc(a.proxy) : ""}" placeholder="auto">` : `<span class="sym">—</span>`}</td>
+    <td class="adv"><select data-f="kind">${Object.entries(KIND_LABEL).map(([v, l]) => `<option value="${v}" ${v === k ? "selected" : ""}>${l}</option>`).join("")}</select></td>
+    <td class="adv"><input class="num" type="number" step="0.1" data-f="annual_return" value="${ret}" placeholder="${priced ? "history" : AUTO_KINDS.has(k) ? "auto" : "0"}"><div class="sym auto-ret"></div></td>
+    <td class="adv"><input class="num" type="number" step="0.5" data-f="volatility" value="${vol}" ${k === "manual" || k === "bond" || k === "private" ? "" : "disabled"} placeholder="${priced ? "hist." : AUTO_KINDS.has(k) ? "auto" : "0"}"></td>
+    <td class="adv"><input class="num" type="number" step="1" min="0" max="100" data-f="gov_share" value="${gov}" ${k === "etf" || k === "manual" || k === "bond" ? "" : "disabled"} placeholder="0"></td>
+    <td class="adv"><input class="num" type="number" step="0.5" data-f="tax" value="${tax}" ${cash ? "disabled" : ""} placeholder="${k === "crypto" ? "33" : "26"}"></td>
+    <td class="adv">${k === "etf" || k === "stock" ? `<input class="proxy" data-f="proxy" value="${a.proxy && a.proxy !== "auto" ? esc(a.proxy) : ""}" placeholder="auto">` : `<span class="sym">—</span>`}</td>
     <td class="num weight"></td>
     <td><button class="icon" data-del title="Remove">✕</button></td>`;
 }
@@ -224,8 +234,10 @@ function renderTotals() {
     const a = portfolio.assets.find(x => x.id === tr.dataset.id);
     $(".weight", tr).textContent = a && a.enabled !== false && totV ? pct((+a.value || 0) / totV) : "–";
   });
-  $("#assets tfoot").innerHTML = `<tr><td></td><td></td><td>Total (${on.length} holdings)</td><td></td>
-    <td class="num">${eur.format(totV)}</td><td></td><td class="num">${eur.format(totM)}/mo</td><td colspan="7"></td></tr>`;
+  const totP = on.reduce((s, a) => s + (a.cost_basis != null && a.cost_basis !== "" ? +a.cost_basis : +a.value || 0), 0);
+  const gain = totV - totP;
+  $("#assets tfoot").innerHTML = `<tr><td></td><td colspan="2">Total (${on.length} holdings)${Math.abs(gain) >= 0.5 ? ` · <span class="${gain >= 0 ? "pos" : "neg"}">${gain >= 0 ? "+" : ""}${eur.format(gain)} gain</span>` : ""}</td>
+    <td class="num">${eur.format(totP)}</td><td class="num">${eur.format(totV)}</td><td class="num">${eur.format(totM)}/mo</td><td class="adv" colspan="6"></td><td></td><td></td></tr>`;
 }
 
 function onAssetInput(e) {
@@ -257,7 +269,16 @@ async function resolveAsset(a, q) {
   if (!q || !PRICED.has(a.kind)) { renderAssets(); markDirty(); return; }
   a._busy = true; renderAssets();
   try {
-    const info = await api("/api/resolve?q=" + encodeURIComponent(q));
+    let info;
+    try { info = await api("/api/resolve?q=" + encodeURIComponent(q)); }
+    catch (err) {
+      // a product the app doesn't know yet: map it now (Products page does the same), then use it
+      if (!/Not mapped yet/.test(err.message) || !bridgeUrl) throw err;
+      a._busy = "map"; renderAssets();
+      const m = await api("/api/products/map", { method: "POST", body: JSON.stringify({ q }) });
+      productsDirty = true;
+      info = m.bond ? { symbol: null, name: m.name, kind: "bond" } : await api("/api/resolve?q=" + encodeURIComponent(q));
+    }
     a.symbol = info.symbol;
     if (!a.name || a.name.startsWith("New ")) a.name = info.name;
     if (info.kind && info.kind !== a.kind) { const ok = a.kind; a.kind = info.kind; placeInSection(a, ok); if (a.kind === "crypto" && a.tax == null) a.tax = 0.33; }
@@ -1260,6 +1281,146 @@ function initProfiles() {
   });
 }
 
+// ================================================================ PRODUCTS (step 1)
+let prodData = null;
+async function loadProducts(force) {
+  if (!force && !productsDirty && prodData) return renderProducts();
+  prodData = await api("/api/products"); productsDirty = false;
+  bridgeUrl = prodData.bridge || "";
+  renderProducts();
+}
+function yrsSince(ym) { return ym ? String(ym).slice(0, 4) : "–"; }
+function renderProducts() {
+  const d = prodData; if (!d) return;
+  $("#bridge-card").hidden = !!d.bridge;
+  $("#bridge-info").innerHTML = d.bridge ? `data bridge connected · <button class="link" id="bridge-change">change</button>` : "";
+  const bc = $("#bridge-change"); if (bc) bc.addEventListener("click", () => { $("#bridge-card").hidden = false; $("#bridge-url").value = d.bridge; });
+  $("#map-go").disabled = !d.bridge;
+  const inPf = new Set(portfolio.assets.map(a => (a.isin || "").toUpperCase()));
+  const hist = p => p.kind === "bond" ? `matures ${fmtDate(p.maturity)}` :
+    `since ${yrsSince(p.start)}${p.proxies && p.proxies.length ? ` <span class="sym">· index since ${yrsSince(p.ext_start)}</span>` : ""}`;
+  const addBtn = p => inPf.has(p.key.toUpperCase()) ? `<span class="sym">in your portfolio</span>` : `<button class="ghost small" data-padd="${esc(p.key)}">+ Add to portfolio</button>`;
+  const row = (p, mine) => `<tr data-key="${esc(p.key)}">
+      <td><b>${esc(p.name)}</b><div class="sym">${esc(p.key)}${p.symbol && p.symbol !== p.key ? " · " + esc(p.symbol) : ""}${p.quoted && p.quoted !== "EUR" ? ` · quoted in ${esc(p.quoted)}, converted to EUR` : ""}</div></td>
+      <td><span class="kind-tag">${KIND_LABEL[p.kind] || p.kind}</span></td>
+      <td>${hist(p)}</td>
+      <td class="num">${p.cagr != null ? spct(p.cagr) : "–"}</td><td class="num">${p.vol != null ? pct(p.vol, 0) : "–"}</td>
+      ${mine ? `<td class="sym">${p.last_date ? "prices to " + fmtDate(p.last_date) : ""}</td>` : ""}
+      <td class="num">${addBtn(p)}${mine ? ` <button class="icon" data-pdel="${esc(p.key)}" title="Remove from the app">✕</button>` : ""}</td></tr>`;
+  const head = mine => `<thead><tr><th>Product</th><th>Type</th><th>History</th><th class="num" title="Average yearly return of its own history, in EUR">Avg / yr</th><th class="num">Volatility</th>${mine ? "<th></th>" : ""}<th></th></tr></thead>`;
+  $("#prod-mine").innerHTML = d.mine.length ? head(true) + `<tbody>${d.mine.map(p => row(p, true)).join("")}</tbody>`
+    : `<tbody><tr><td class="muted">Nothing yet: add a product above, or just type its ISIN in the Portfolio.</td></tr></tbody>`;
+  const f = ($("#prod-filter").value || "").toLowerCase().trim();
+  const base = d.base.filter(p => !f || `${p.key} ${p.symbol || ""} ${p.name}`.toLowerCase().includes(f)).sort((a, b) => a.name.localeCompare(b.name));
+  $("#prod-base-sub").textContent = `${d.base.length} products updated every night${d.built ? " · last update " + fmtDate(d.built) : ""}`;
+  $("#prod-base").innerHTML = head(false) + `<tbody>${base.map(p => row(p, false)).join("")}</tbody>`;
+}
+function setMapStatus(el, text, cls = "") { el.textContent = text; el.className = "map-status " + cls; }
+async function mapFromInput() {
+  const q = $("#map-q").value.trim(); if (!q) return;
+  const st = $("#map-status");
+  setMapStatus(st, `Looking up ${q.toUpperCase()} on the internet…`, "busy"); $("#map-go").disabled = true;
+  try {
+    const p = await api("/api/products/map", { method: "POST", body: JSON.stringify({ q }) });
+    productsDirty = true; await loadProducts();
+    setMapStatus(st, p.kind === "bond" ? `✓ ${p.name}: bond recognised (coupon and maturity). Add it to your portfolio with its price.`
+      : `✓ ${p.name} (${p.symbol}) added: prices since ${yrsSince(p.start)}${p.proxies.length ? `, with the ${p.proxies.join(" and ")} before that` : ""}.`, "ok");
+    $("#map-q").value = "";
+  } catch (err) { setMapStatus(st, err.message, "err"); }
+  $("#map-go").disabled = !bridgeUrl;
+}
+function addToPortfolio(key) {
+  const p = prodData && [...prodData.mine, ...prodData.base].find(x => x.key === key); if (!p) return;
+  const id = "a" + Date.now();
+  const a = { id, kind: p.kind, name: p.name, isin: p.key, symbol: p.symbol || undefined, value: 0, monthly: 0, enabled: true, annual_return: null };
+  if (p.kind === "crypto") a.tax = 0.33;
+  if (p.kind === "bond") a.volatility = null;
+  portfolio.assets.push(a); placeInSection(a); renderAssets(); markDirty();
+  showPage("holdings");
+  const inp = $(`tr[data-id="${id}"] input[data-f="value"]`); if (inp) { inp.focus(); inp.select(); inp.scrollIntoView({ block: "center" }); }
+}
+function initProducts() {
+  $("#map-go").addEventListener("click", mapFromInput);
+  $("#map-q").addEventListener("keydown", e => { if (e.key === "Enter") mapFromInput(); });
+  $("#prod-filter").addEventListener("input", renderProducts);
+  $("#page-products").addEventListener("click", async e => {
+    const add = e.target.closest("[data-padd]"), del = e.target.closest("[data-pdel]");
+    if (add) addToPortfolio(add.dataset.padd);
+    if (del) {
+      if (!confirm("Remove this product from the app? Holdings that use it will be simulated with a similar index until you add it again.")) return;
+      await api("/api/products/" + encodeURIComponent(del.dataset.pdel), { method: "DELETE" });
+      productsDirty = true; loadProducts();
+    }
+  });
+  $("#prod-refresh").addEventListener("click", async () => {
+    const st = $("#map-status"); setMapStatus(st, "Updating the prices of the products you added…", "busy");
+    try { const r = await api("/api/products/refresh", { method: "POST", body: JSON.stringify({ force: true }) });
+      productsDirty = true; await loadProducts(); setMapStatus(st, `✓ ${r.refreshed.length} updated`, "ok"); schedule(0); }
+    catch (err) { setMapStatus(st, err.message, "err"); }
+  });
+  $("#bridge-save").addEventListener("click", async () => {
+    const st = $("#bridge-status"), url = $("#bridge-url").value.trim();
+    setMapStatus(st, "Testing the bridge…", "busy");
+    try { await api("/api/bridge", { method: "PUT", body: JSON.stringify({ url }) }); productsDirty = true; await loadProducts(true);
+      setMapStatus(st, "✓ Connected", "ok"); $("#map-q").focus(); }
+    catch (err) { setMapStatus(st, "It doesn't answer: " + err.message, "err"); }
+  });
+}
+// prices of the products you added: refreshed once a day, quietly
+async function refreshProductsQuietly() {
+  try {
+    const b = await api("/api/bridge"); bridgeUrl = b.url || "";
+    if (!bridgeUrl) return;
+    const r = await api("/api/products/refresh", { method: "POST", body: "{}" });
+    if (r.refreshed.length) {
+      productsDirty = true;
+      const used = new Set(portfolio.assets.map(a => (a.isin || "").toUpperCase()));
+      if (r.refreshed.some(k => used.has(k.toUpperCase())) && !holdDirty) schedule(0);
+    }
+  } catch (e) { /* offline: keep yesterday's prices */ }
+}
+
+// ================================================================ GOAL PLANNER (dashboard)
+let planSeq = 0, lastPlan = null;
+function initPlan() {
+  $("#plan-go").addEventListener("click", runPlan);
+  ["plan-target", "plan-years"].forEach(id => $("#" + id).addEventListener("keydown", e => { if (e.key === "Enter") runPlan(); }));
+}
+async function runPlan() {
+  const target = parseFloat($("#plan-target").value), years = parseInt($("#plan-years").value), prob = +$("#plan-prob").value;
+  const out = $("#plan-out");
+  if (!(target > 0) || !(years > 0)) { out.innerHTML = `<p class="muted">Type how much you want and in how many years.</p>`; return; }
+  // the goal and horizon become the forecast's goal and horizon too
+  $("#s-target").value = target; $("#s-years").value = years; $("#s-months").value = 0; syncHorizon();
+  readSettings(); schedule(0);
+  const seq = ++planSeq;
+  out.innerHTML = `<p class="map-status busy">Working out the monthly amount…</p>`;
+  try {
+    const r = await api("/api/plan", { method: "POST", body: JSON.stringify({ portfolio: cleanPortfolio(), target, prob }) });
+    if (seq !== planSeq) return;
+    lastPlan = r; renderPlan(r);
+  } catch (err) { out.innerHTML = `<div class="warn">${esc(err.message)}</div>`; }
+}
+function renderPlan(r) {
+  const out = $("#plan-out"), chance = pct(r.prob, 0), real = r.real ? " in today's money" : "";
+  if (r.impossible) { out.innerHTML = `<p class="warn">Even with ${eur.format(r.monthly)} a month the chance stays below ${chance}: try a longer time or a lower goal.</p>`; return; }
+  const now = `<p class="muted">With your current plan (${eur.format(r.current_monthly)}/month) the chance of reaching it is <b>${pct(r.prob_now, 0)}</b>.</p>`;
+  if (r.monthly <= 0.5) { out.innerHTML = `<div class="plan-out"><div class="plan-big">You're already on track <small>even without monthly payments, ${chance} chance${real}</small></div>${now}</div>`; return; }
+  const diff = r.monthly - r.current_monthly;
+  out.innerHTML = `<div class="plan-out">
+    <div class="plan-big">${eur.format(Math.ceil(r.monthly))} a month <small>for ${horizonText(r.months)}, to reach ${eur.format(r.target)}${real} with a ${chance} chance</small></div>
+    ${now}
+    <p>${Math.abs(diff) < 1 ? "That's what you put in now." : diff > 0 ? `That's <b>${eur.format(Math.ceil(diff))} more</b> than now.` : `That's ${eur.format(Math.floor(-diff))} less than now.`}
+      ${r.split_by === "plan" ? "Split like your current monthly plan:" : "Split like your current holdings:"}</p>
+    <div class="plan-split">${r.split.filter(x => x.monthly >= 0.5).map(x => `<span>${esc(x.name)} <b>${eur.format(Math.round(x.monthly))}</b></span>`).join("")}</div>
+    <div><button class="ghost small" id="plan-apply">Use this as my monthly plan</button></div></div>`;
+  $("#plan-apply").addEventListener("click", () => {
+    for (const x of r.split) { const a = portfolio.assets.find(y => y.id === x.id); if (a) a.monthly = Math.round(x.monthly); }
+    pacState.pct = {}; pacState.dirty = false; renderAssets(); schedule(0);
+    $("#plan-apply").textContent = "✓ Applied to My PAC"; $("#plan-apply").disabled = true;
+  });
+}
+
 // ================================================================ init
 async function init() {
   $$(".nav button").forEach(b => b.addEventListener("click", () => showPage(b.dataset.page)));
@@ -1289,6 +1450,16 @@ async function init() {
   $$(".settings input, .settings select").forEach(i => i.addEventListener("input", () => schedule()));
   $("#btn-run").addEventListener("click", () => schedule(0));
   $("#hold-save").addEventListener("click", saveHoldings);
+  // Assumptions columns in the Portfolio table
+  $("#show-adv").addEventListener("change", e => { $("#assets").classList.toggle("show-adv", e.target.checked); setPref("showAdv", e.target.checked); });
+  // forecast horizon, also on the Advanced page: same setting as the Dashboard
+  $$(".hz-years").forEach(i => i.addEventListener("change", () => {
+    const y = Math.min(50, Math.max(1, parseInt(i.value) || 1));
+    $("#s-years").value = y; $("#s-months").value = 0; syncHorizon(); schedule(0);
+  }));
+  $("#s-years").addEventListener("input", syncHorizon); $("#s-months").addEventListener("input", syncHorizon);
+  initProducts();
+  initPlan();
   $("#hold-discard").addEventListener("click", discardHoldings);
   window.addEventListener("beforeunload", e => { if (holdDirty) { e.preventDefault(); e.returnValue = ""; } });
   $("#cmp-run").addEventListener("click", runCompare);
@@ -1298,9 +1469,11 @@ async function init() {
   document.documentElement.dataset.theme = pref("theme", "light");
   perfYears = +pref("perfYears", 5);
   $$("#perf-range button").forEach(x => x.classList.toggle("active", +x.dataset.y === perfYears));
+  $("#show-adv").checked = !!pref("showAdv", false); $("#assets").classList.toggle("show-adv", $("#show-adv").checked);
   showPage(pref("page", "home"));
   ["forecast"].forEach(g => { const t = pref("tab-" + g); if (t && $(`#tab-${g}-${t}`)) showTab(g, t); });
   const r = await api("/api/profiles");
   await loadProfile(r.active);
+  refreshProductsQuietly();
 }
 init().catch(err => setStatus("Error: " + err.message));
