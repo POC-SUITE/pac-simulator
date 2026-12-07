@@ -925,12 +925,27 @@ function renderHoldingsForecast() {
 
 // ---------------------------------------------------------------- holding forecast (detail)
 let fcSeq = 0;
+// what-if settings of the holding forecast: only for this analysis, the portfolio's settings don't change
+let fcWhat = { id: null };
+function fcSettings(a) {
+  if (fcWhat.id !== a.id) fcWhat = { id: a.id };
+  const st = portfolio.settings || {};
+  return { ...st, ...(fcWhat.months != null ? { months: fcWhat.months } : {}),
+    ...(fcWhat.inflation_auto != null ? { inflation_auto: fcWhat.inflation_auto } : {}),
+    ...(fcWhat.extend_history != null ? { extend_history: fcWhat.extend_history } : {}),
+    ...(fcWhat.climate != null ? { climate: fcWhat.climate } : {}) };
+}
 async function loadHoldingForecast(a, monthly) {
   const box = $("#d-fc"); if (!box) return;
   const seq = ++fcSeq;
-  box.querySelector(".fc-body").innerHTML = `<p class="muted">Simulating ${esc(a.name)}…</p>`;
+  const st = fcSettings(a);
+  if (monthly == null && fcWhat.monthly != null) monthly = fcWhat.monthly;
+  const body = box.querySelector(".fc-body");
+  if (body.querySelector(".fc-grid")) body.classList.add("loading"); else body.innerHTML = `<p class="muted">Simulating ${esc(a.name)}…</p>`;
   try {
-    const f = await api("/api/holding_forecast", { method: "POST", body: JSON.stringify({ asset: { ...a }, portfolio: { settings: portfolio.settings }, monthly }) });
+    const f = await api("/api/holding_forecast", { method: "POST", body: JSON.stringify({ asset: { ...a }, portfolio: { settings: st }, monthly }) });
+    body.classList.remove("loading");
+    f.settings = st;
     if (seq !== fcSeq) return;
     renderHoldingForecast(a, f);
   } catch (err) { box.querySelector(".fc-body").innerHTML = `<div class="warn">${esc(err.message)}</div>`; }
@@ -972,8 +987,18 @@ function renderHoldingForecast(a, f) {
         <h3 style="margin-top:14px">How the expected return is built</h3>
         <ul class="steps">${steps.map(([l, v]) => `<li><span>${esc(l)}</span><span>${v}</span></li>`).join("")}</ul>
         <p class="note" style="margin-top:6px">Source: ${esc(f.source)}${f.real ? " · amounts in today's money" : ""}.</p>
-        <div class="whatif">What if I put <input type="number" min="0" step="10" id="d-fc-monthly" value="${+f.monthly || 0}"> € a month in it?
-          <button class="ghost small" id="d-fc-go">Try</button></div>
+        <div class="whatif-box">
+          <h3>What if…</h3>
+          <div class="whatif">I put <input type="number" min="0" step="10" id="d-fc-monthly" value="${+f.monthly || 0}"> € a month in it
+            for <input type="number" min="1" max="50" step="1" id="d-fc-years" value="${+(H / 12).toFixed(1)}"> years</div>
+          <div class="whatif-sw">
+            <label class="switch"><input type="checkbox" id="d-fc-infl" ${f.settings.inflation_auto !== false ? "checked" : ""}><span class="track"></span><span>In today's money</span></label>
+            <label class="switch"><input type="checkbox" id="d-fc-ext" ${f.settings.extend_history !== false ? "checked" : ""}><span class="track"></span><span>Include past crises</span></label>
+            <label class="switch"><input type="checkbox" id="d-fc-clim" ${f.settings.climate ? "checked" : ""}><span class="track"></span><span>Adjust for today's market</span></label>
+          </div>
+          <div class="whatif"><button class="primary small" id="d-fc-go">Try</button>
+            ${Object.keys(fcWhat).length > 1 ? `<button class="link" id="d-fc-reset">back to my portfolio's settings</button>` : `<span class="sym">only for this analysis: your portfolio's settings don't change</span>`}</div>
+        </div>
       </div>
     </div>`;
   // chart: its past (scaled to today's value) then the forecast fan
@@ -989,8 +1014,20 @@ function renderHoldingForecast(a, f) {
     tip: i => i < pastN ? `<b>${mon(labels[i])}</b><br>Its value then: ${eur.format(f.past.values[i])}`
       : `<b>${mon(labels[i])}</b><br>Most likely ${eur.format(b.p50[i - pastN])}<br>Range ${compactEur(b.p10[i - pastN])} – ${compactEur(b.p90[i - pastN])}<br>Put in ${eur.format(f.invested[i - pastN])}`,
   });
-  $("#d-fc-go").addEventListener("click", () => loadHoldingForecast(a, Math.max(0, numOrNull($("#d-fc-monthly").value) || 0)));
-  $("#d-fc-monthly").addEventListener("keydown", e => { if (e.key === "Enter") $("#d-fc-go").click(); });
+  const st0 = portfolio.settings || {};
+  const tryIt = () => {
+    const m = Math.max(0, numOrNull($("#d-fc-monthly").value) || 0), y = Math.min(50, Math.max(1, numOrNull($("#d-fc-years").value) || 1));
+    const set = (k, v, base) => { if (v === base) delete fcWhat[k]; else fcWhat[k] = v; };
+    set("monthly", m, +a.monthly || 0); set("months", Math.round(y * 12), st0.months || 36);
+    set("inflation_auto", $("#d-fc-infl").checked, st0.inflation_auto !== false);
+    set("extend_history", $("#d-fc-ext").checked, st0.extend_history !== false);
+    set("climate", $("#d-fc-clim").checked, !!st0.climate);
+    loadHoldingForecast(a);
+  };
+  $("#d-fc-go").addEventListener("click", tryIt);
+  ["d-fc-monthly", "d-fc-years"].forEach(id => $("#" + id).addEventListener("keydown", e => { if (e.key === "Enter") tryIt(); }));
+  ["d-fc-infl", "d-fc-ext", "d-fc-clim"].forEach(id => $("#" + id).addEventListener("change", tryIt));
+  const rs = $("#d-fc-reset"); if (rs) rs.addEventListener("click", () => { fcWhat = { id: a.id }; loadHoldingForecast(a); });
 }
 
 // ---------------------------------------------------------------- climate

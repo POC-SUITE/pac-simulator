@@ -336,7 +336,7 @@ dialog label { display: grid; gap: 5px; font-size: 12px; font-weight: 600; color
   .theme-btn span { display: none; }
   .theme-btn { padding: 8px; }
   /* bottom navigation bar */
-  .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr);
+  .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; margin: 0; display: grid; grid-template-columns: repeat(4, 1fr);
     background: var(--side); border-top: 1px solid #1e2a48; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); }
   .nav button { flex-direction: column; gap: 3px; justify-content: center; font-size: 11.5px; padding: 6px 4px; }
   .main { padding: 14px 12px 90px; gap: 12px; }
@@ -454,3 +454,10 @@ details.more > * + * { margin-top: 14px; }
 .adv-bar label { font-size: 12.5px; color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 8px; }
 .adv-bar input { width: 64px; }
 .adv-bar .note { margin: 0; }
+.whatif-box { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); }
+.whatif-box h3 { margin: 0 0 4px; }
+.whatif-box .whatif { margin-top: 8px; }
+.whatif-box .whatif input { width: 70px; }
+.whatif-sw { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px; font-size: 12.5px; }
+.fc-body.loading { opacity: .55; transition: opacity .15s; pointer-events: none; }
+@media (max-width: 860px) { .nav .step { display: none; } }
