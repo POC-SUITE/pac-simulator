@@ -39,4 +39,4 @@ jobs:
           git add docs/data/market.json
           git diff --cached --quiet && echo "No changes" && exit 0
           git commit -m "Market data $(date -u +%F)"
-          git push
+          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done
