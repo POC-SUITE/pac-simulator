@@ -29,7 +29,7 @@ RULES = [
     (["switzerland", "swiss", "svizzera"], [("EWL", 0.0, "iShares MSCI Switzerland ETF")]),
     (["ftse mib", "italy", "italia"], [("EWI", 0.0, "iShares MSCI Italy ETF")]),
     (["s&p 500", "s&p500", "sp 500", "cape us", " usa", "us sector", "msci usa"], _US),
-    (["msci world", "all-world", "all world", "acwi", "ftse developed", "world"], _WORLD),
+    (["msci world", "all-world", "all world", "all cap", "all-cap", "acwi", "ftse developed", "world"], _WORLD),
 ]
 # for leveraged products the daily series must be total-return-ish and long
 _LEV_BASE = {"nasdaq": [("^NDX", 0.008, "Nasdaq-100 index")], "s&p": [("^GSPC", 0.018, "S&P 500 index")]}

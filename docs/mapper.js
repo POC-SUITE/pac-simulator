@@ -27,7 +27,7 @@ const MAPPER = (() => {
     [["switzerland", "swiss", "svizzera"], [["EWL", 0, "iShares MSCI Switzerland ETF"]]],
     [["ftse mib", "italy", "italia"], [["EWI", 0, "iShares MSCI Italy ETF"]]],
     [["s&p 500", "s&p500", "sp 500", "cape us", " usa", "us sector", "msci usa"], US],
-    [["msci world", "all-world", "all world", "acwi", "ftse developed", "world"], WORLD],
+    [["msci world", "all-world", "all world", "all cap", "all-cap", "acwi", "ftse developed", "world"], WORLD],
   ];
   const LEV_BASE = { nasdaq: [["^NDX", 0.008, "Nasdaq-100 index"]], "s&p": [["^GSPC", 0.018, "S&P 500 index"]] };
 
