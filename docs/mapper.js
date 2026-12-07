@@ -7,7 +7,7 @@
    The result has the same shape as an instrument of data/market.json. */
 
 const MAPPER = (() => {
-  const DEFAULT_BRIDGE = "";            // set once the bridge is deployed (see bridge/README.md)
+  const DEFAULT_BRIDGE = "https://pac-bridge.poc-suite-consulting.workers.dev";   // bridge/worker.js on Cloudflare
   const BRIDGE_KEY = "pac-simulator-bridge";
   const bridge = () => (localStorage.getItem(BRIDGE_KEY) || DEFAULT_BRIDGE).trim().replace(/\/+$/, "");
   const setBridge = url => { if (url) localStorage.setItem(BRIDGE_KEY, url.trim()); else localStorage.removeItem(BRIDGE_KEY); };
