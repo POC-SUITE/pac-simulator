@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="PAC Simulator">
-<link rel="stylesheet" href="style.css?v=20261207f">
+<link rel="stylesheet" href="style.css?v=20261207g">
 <script>document.documentElement.dataset.theme = localStorage.getItem("theme") || "light";</script>
 </head>
 <body>
@@ -138,7 +138,16 @@
 
   <div class="card" id="plan-card">
     <div class="card-head"><div><h2>Reach your goal</h2><p class="card-sub">how much to put in each month to get there in time</p></div></div>
+    <div class="plan-modes">
+      <div class="seg" id="plan-mode">
+        <button data-m="need" class="active">How much a month do I need?</button>
+        <button data-m="budget">What do I get with my budget?</button>
+      </div>
+      <label class="switch" title="On: what you already have counts towards the goal. Off: you start from zero, only the monthly payments count."><input id="plan-already" type="checkbox" checked><span class="track"></span>
+        <span>Count what I already have <small class="sw-note" id="plan-already-note"></small></span></label>
+    </div>
     <div class="plan-row">
+      <label id="plan-budget-wrap" hidden>I can put <span class="inline">€ <input id="plan-budget" type="number" min="0" step="10" placeholder="e.g. 200"> / month</span></label>
       <label>I want <span class="inline">€ <input id="plan-target" type="number" min="0" step="1000" placeholder="e.g. 50000"></span></label>
       <label>in <span class="inline"><input id="plan-years" type="number" min="1" max="50" step="1"> years</span></label>
       <label>with <select id="plan-prob"><option value="0.5">a 50% chance (most likely)</option><option value="0.75" selected>a 75% chance</option><option value="0.9">a 90% chance (safe side)</option></select></label>
@@ -446,10 +455,10 @@
 </dialog>
 
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="engine.js?v=20261207f"></script>
-<script src="mapper.js?v=20261207f"></script>
-<script src="backend.js?v=20261207f"></script>
-<script src="charts.js?v=20261207f"></script>
-<script src="app.js?v=20261207f"></script>
+<script src="engine.js?v=20261207g"></script>
+<script src="mapper.js?v=20261207g"></script>
+<script src="backend.js?v=20261207g"></script>
+<script src="charts.js?v=20261207g"></script>
+<script src="app.js?v=20261207g"></script>
 </body>
 </html>

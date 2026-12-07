@@ -101,6 +101,8 @@ function loadSettings() {
   $("#s-extend").checked = st.extend_history !== false;
   $("#s-climate").checked = !!st.climate;
   if (document.activeElement !== $("#plan-target")) $("#plan-target").value = st.target ?? "";
+  const have = portfolio.assets.filter(a => a.enabled !== false).reduce((t, a) => t + (+a.value || 0), 0);
+  $("#plan-already-note").textContent = `${eur.format(have)} invested today`;
   syncHorizon();
 }
 function readSettings() {
@@ -1419,9 +1421,17 @@ async function refreshProductsQuietly() {
 
 // ================================================================ GOAL PLANNER (dashboard)
 let planSeq = 0, lastPlan = null;
+let planMode = "need";
 function initPlan() {
   $("#plan-go").addEventListener("click", runPlan);
-  ["plan-target", "plan-years"].forEach(id => $("#" + id).addEventListener("keydown", e => { if (e.key === "Enter") runPlan(); }));
+  $$("#plan-mode button").forEach(b => b.addEventListener("click", () => {
+    planMode = b.dataset.m; $$("#plan-mode button").forEach(x => x.classList.toggle("active", x === b));
+    $("#plan-budget-wrap").hidden = planMode !== "budget";
+    if (planMode === "budget" && !$("#plan-budget").value) $("#plan-budget").value = Math.round(portfolio.assets.filter(a => a.enabled !== false).reduce((t, a) => t + (+a.monthly || 0), 0));
+    $("#plan-out").innerHTML = "";
+  }));
+  $("#plan-already").addEventListener("change", () => { if ($("#plan-out").innerHTML) runPlan(); });
+  ["plan-target", "plan-years", "plan-budget"].forEach(id => $("#" + id).addEventListener("keydown", e => { if (e.key === "Enter") runPlan(); }));
 }
 async function runPlan() {
   const target = parseFloat($("#plan-target").value), years = parseInt($("#plan-years").value), prob = +$("#plan-prob").value;
@@ -1433,24 +1443,42 @@ async function runPlan() {
   const seq = ++planSeq;
   out.innerHTML = `<p class="map-status busy">Working out the monthly amount…</p>`;
   try {
-    const r = await api("/api/plan", { method: "POST", body: JSON.stringify({ portfolio: cleanPortfolio(), target, prob }) });
+    const budget = planMode === "budget" ? Math.max(0, parseFloat($("#plan-budget").value) || 0) : null;
+    const r = await api("/api/plan", { method: "POST", body: JSON.stringify({ portfolio: cleanPortfolio(), target, prob, budget, from_zero: !$("#plan-already").checked }) });
     if (seq !== planSeq) return;
     lastPlan = r; renderPlan(r);
   } catch (err) { out.innerHTML = `<div class="warn">${esc(err.message)}</div>`; }
 }
 function renderPlan(r) {
   const out = $("#plan-out"), chance = pct(r.prob, 0), real = r.real ? " in today's money" : "";
+  const start = r.from_zero ? ` · starting from zero (the ${eur.format(r.already)} you already have is left out)` : "";
+  if (r.mode === "budget") {
+    const ok = r.at_horizon >= r.target;
+    const when = r.reach_months == null ? `Even in 50 years it doesn't get there with a ${chance} chance.`
+      : r.reach_months === 0 ? "You already have it." : `You get there in about <b>${horizonText(r.reach_months)}</b> (${chance} chance).`;
+    out.innerHTML = `<div class="plan-out">
+      <div class="plan-big">${ok ? "✓ " : ""}${eur.format(r.at_horizon)} <small>in ${horizonText(r.months)} with ${eur.format(r.monthly)} a month, with a ${chance} chance${real}${start}</small></div>
+      <p>${ok ? `That's above your goal of ${eur.format(r.target)}.` : `Your goal is ${eur.format(r.target)}: ${eur.format(r.target - r.at_horizon)} short.`} ${when}</p>
+      <p class="muted">Most likely (50% chance): ${eur.format(r.median_at_horizon)} · put in: ${eur.format(r.invested_at_horizon)}.</p>
+      <p>${r.split_by === "plan" ? "Split like your current monthly plan:" : "Split like your current holdings:"}</p>
+      <div class="plan-split">${r.split.filter(x => x.monthly >= 0.5).map(x => `<span>${esc(x.name)} <b>${eur.format(Math.round(x.monthly))}</b></span>`).join("")}</div>
+      <div><button class="ghost small" id="plan-apply">Use this as my monthly plan</button></div></div>`;
+    bindPlanApply(r); return;
+  }
   if (r.impossible) { out.innerHTML = `<p class="warn">Even with ${eur.format(r.monthly)} a month the chance stays below ${chance}: try a longer time or a lower goal.</p>`; return; }
   const now = `<p class="muted">With your current plan (${eur.format(r.current_monthly)}/month) the chance of reaching it is <b>${pct(r.prob_now, 0)}</b>.</p>`;
   if (r.monthly <= 0.5) { out.innerHTML = `<div class="plan-out"><div class="plan-big">You're already on track <small>even without monthly payments, ${chance} chance${real}</small></div>${now}</div>`; return; }
   const diff = r.monthly - r.current_monthly;
   out.innerHTML = `<div class="plan-out">
-    <div class="plan-big">${eur.format(Math.ceil(r.monthly))} a month <small>for ${horizonText(r.months)}, to reach ${eur.format(r.target)}${real} with a ${chance} chance</small></div>
+    <div class="plan-big">${eur.format(Math.ceil(r.monthly))} a month <small>for ${horizonText(r.months)}, to reach ${eur.format(r.target)}${real} with a ${chance} chance${start}</small></div>
     ${now}
     <p>${Math.abs(diff) < 1 ? "That's what you put in now." : diff > 0 ? `That's <b>${eur.format(Math.ceil(diff))} more</b> than now.` : `That's ${eur.format(Math.floor(-diff))} less than now.`}
       ${r.split_by === "plan" ? "Split like your current monthly plan:" : "Split like your current holdings:"}</p>
     <div class="plan-split">${r.split.filter(x => x.monthly >= 0.5).map(x => `<span>${esc(x.name)} <b>${eur.format(Math.round(x.monthly))}</b></span>`).join("")}</div>
     <div><button class="ghost small" id="plan-apply">Use this as my monthly plan</button></div></div>`;
+  bindPlanApply(r);
+}
+function bindPlanApply(r) {
   $("#plan-apply").addEventListener("click", () => {
     for (const x of r.split) { const a = portfolio.assets.find(y => y.id === x.id); if (a) a.monthly = Math.round(x.monthly); }
     pacState.pct = {}; pacState.dirty = false; renderAssets(); schedule(0);

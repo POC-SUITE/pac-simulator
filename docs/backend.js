@@ -415,7 +415,7 @@ const BACKEND = (() => {
       if (body.profile_id) { const p = d.profiles.find(x => x.id === +body.profile_id); if (p) { p.portfolio = body.save || body.portfolio; p.last_result = snapshot(r); p.updated_at = now(); save(d); } }
       return r;
     }
-    if (route === "/api/plan") return heavy("planGoal", body.portfolio, +body.target, +body.prob);
+    if (route === "/api/plan") return heavy("planGoal", body.portfolio, +body.target, +body.prob, { fromZero: !!body.from_zero, budget: body.budget != null ? +body.budget : null });
     if (route === "/api/analysis") return heavy("analyze", body.portfolio);
     if (route === "/api/exposure") return heavy("exposure", body.portfolio);
     if (route === "/api/past") return heavy("pastValue", body.portfolio);

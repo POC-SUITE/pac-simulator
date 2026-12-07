@@ -423,10 +423,11 @@ const ENGINE = (() => {
   // ------------------------------------------------------------ goal planner
   /* Smallest total monthly amount that reaches `target` by the end of the horizon with chance `prob`.
      Extra money is split like the current monthly plan (or like the holdings, if there is no plan yet). */
-  function planGoal(pf, target, prob) {
+  function planGoal(pf, target, prob, opts = {}) {
     const st = { ...(pf.settings || {}), target, _maxSims: 1500 };
-    const assets = (pf.assets || []).filter(a => a.enabled !== false);
+    let assets = (pf.assets || []).filter(a => a.enabled !== false);
     if (!assets.length) throw new Error("Add your holdings first (Portfolio page)");
+    const already = assets.reduce((t, a) => t + (+a.value || 0), 0);
     const curM = assets.reduce((t, a) => t + (+a.monthly || 0), 0);
     let w, by = "plan";
     if (curM > 0) w = assets.map(a => (+a.monthly || 0) / curM);
@@ -434,6 +435,19 @@ const ENGINE = (() => {
       by = "holdings";
       const inv = assets.filter(a => a.kind !== "cash"), tv = inv.reduce((t, a) => t + (+a.value || 0), 0);
       w = assets.map(a => a.kind === "cash" ? 0 : tv > 0 ? (+a.value || 0) / tv : 1 / inv.length);
+    }
+    // "start from zero": the money already invested is left out
+    if (opts.fromZero) assets = assets.map(a => ({ ...a, value: 0, cost_basis: null }));
+    const extra = { already, from_zero: !!opts.fromZero };
+    // "I can put X a month": what it gets you, and when you reach the goal
+    if (opts.budget != null) {
+      const M = Math.max(0, +opts.budget), H0 = Math.max(1, parseInt(st.months || 36)), Hl = Math.max(H0, 600);
+      const r = sim({ settings: { ...st, months: Hl }, assets: assets.map((a, i) => ({ ...a, monthly: M * w[i] })) }, !!st.climate);
+      const key = "p" + Math.round((1 - prob) * 100), band = r.bands[key] || r.bands.p25;
+      let when = null; for (let t = 0; t < band.length; t++) if (band[t] >= target) { when = t; break; }
+      return { mode: "budget", target, prob, monthly: M, months: H0, at_horizon: band[H0], invested_at_horizon: r.invested[H0],
+        median_at_horizon: r.bands.p50[H0], reach_months: when, current_monthly: curM, split_by: by,
+        real: st.inflation_auto !== false, split: assets.map((a, i) => ({ id: a.id, name: a.name, monthly: M * w[i] })), ...extra };
     }
     const runs = {};
     const chance = M => {
@@ -443,7 +457,7 @@ const ENGINE = (() => {
     };
     const H = Math.max(1, parseInt(st.months || 36));
     const probNow = sim({ settings: st, assets }, !!st.climate).summary.prob_target;
-    const base = { target, prob, months: H, current_monthly: curM, prob_now: probNow, split_by: by,
+    const base = { ...extra, mode: "need", target, prob, months: H, current_monthly: curM, prob_now: probNow, split_by: by,
       real: st.inflation_auto !== false };
     const split = M => assets.map((a, i) => ({ id: a.id, name: a.name, monthly: M * w[i] }));
     if (chance(0) >= prob) return { ...base, monthly: 0, split: split(0) };
