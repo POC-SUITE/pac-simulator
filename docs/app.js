@@ -44,7 +44,7 @@ let lastResult = null, lastExposure = null, lastPast = null, lastAnalysis = null
 const pacState = { pct: {}, extra: new Set() };   // My PAC editing state
 let perfYears = 5, timer = null, runId = 0;
 let holdDirty = false;
-let bridgeUrl = "", productsDirty = true;   // data bridge (Products page) and whether the product list must be reloaded   // Holdings edited but not saved: nothing is recalculated until "Save changes"
+let bridgeUrl = "", productsDirty = true;   // data bridge and whether the list of products you added must be reloaded
 let prefs = {}, prefTimer = null;
 const pref = (k, d) => prefs[k] ?? localStorage.getItem(k) ?? d;
 function setPref(k, v) {
@@ -62,19 +62,20 @@ function setStatus(text, busy = false) { const s = $("#status"); s.textContent =
 
 // ================================================================ navigation
 function showPage(name) {
+  if (!$("#page-" + name)) name = name === "products" ? "holdings" : "home";
   if (holdDirty && name !== "holdings") askSaveHoldings();
   $$(".page").forEach(p => p.hidden = p.id !== "page-" + name);
   $$(".nav button").forEach(b => b.classList.toggle("active", b.dataset.page === name));
   setPref("page", name);
-  if (name === "products") loadProducts().catch(err => setMapStatus($("#map-status"), err.message, "err"));
   redrawVisible();
 }
+const OLD_TABS = { detail: "holdings", climate: "projection", analytics: "projection" };
 function showTab(group, name) {
+  name = OLD_TABS[name] || name;
   $$(`[data-tabs="${group}"] button`).forEach(b => b.classList.toggle("active", b.dataset.tab === name));
   $$(`[id^="tab-${group}-"]`).forEach(t => t.hidden = t.id !== `tab-${group}-${name}`);
   setPref("tab-" + group, name);
-  if (group === "forecast" && name === "detail") loadDetail();
-  if (group === "forecast" && name === "holdings") loadHoldingsForecast();
+  if (group === "forecast" && name === "holdings") { loadHoldingsForecast(); if (!$("#detail-body").innerHTML) loadDetail(); }
   if (group === "forecast" && name === "compare") openCompare();
   redrawVisible();
 }
@@ -89,7 +90,6 @@ function redrawVisible() {
 // ================================================================ settings
 function syncHorizon() {
   const y = (parseInt($("#s-years").value) || 0) + (parseInt($("#s-months").value) || 0) / 12;
-  $$(".hz-years").forEach(i => { if (document.activeElement !== i) i.value = +y.toFixed(1); });
   if (document.activeElement !== $("#plan-years")) $("#plan-years").value = Math.max(1, Math.round(y));
 }
 function loadSettings() {
@@ -274,7 +274,7 @@ async function resolveAsset(a, q) {
     let info;
     try { info = await api("/api/resolve?q=" + encodeURIComponent(q)); }
     catch (err) {
-      // a product the app doesn't know yet: map it now (Products page does the same), then use it
+      // a product the app doesn't know yet: look it up online now, then use it
       if (!/Not mapped yet/.test(err.message) || !bridgeUrl) throw err;
       a._busy = "map"; renderAssets();
       const m = await api("/api/products/map", { method: "POST", body: JSON.stringify({ q }) });
@@ -446,7 +446,7 @@ async function refreshHome(body, my) {
     lastExposure = ex; lastPast = past;
     renderHome();
     renderExposure();
-    if (!$("#tab-forecast-detail").hidden && !$("#page-forecast").hidden && !$("#detail-body").innerHTML) loadDetail();
+    if (!$("#tab-forecast-holdings").hidden && !$("#page-forecast").hidden && !$("#detail-body").innerHTML) loadDetail();
   } catch (err) { $("#home-sub").textContent = "Error: " + err.message; }
 }
 
@@ -470,7 +470,7 @@ function renderHome() {
     cards.push(card("What you put in", eur.format(paid), partial ? `on ${withPaid.length} holdings where you entered it` : "total paid for your holdings"));
     cards.push(card("What you gained", `<span class="${cls(g)}">${g >= 0 ? "+" : ""}${eur.format(g)}</span>`, `${spct(paid ? g / paid : null)} on what you put in`));
   } else {
-    cards.push(card("Monthly plan", eur.format(monthly), `${eur.format(monthly * 12)} a year · edit it in My PAC below`));
+    cards.push(card("Monthly plan", eur.format(monthly), `${eur.format(monthly * 12)} a year · edit it below`));
   }
   cards.push(future);
   $("#home-kpis").innerHTML = cards.join("");
@@ -481,14 +481,14 @@ function renderHome() {
   renderPac();
 
   const posColors = { etf: "var(--c1)", stock: "var(--c4)", crypto: "var(--c3)", bond: "var(--c2)", private: "var(--c7)", manual: "var(--c6)", cash: "var(--c8)" };
-  $("#top-positions").innerHTML = `<div class="pos-list">${ex.positions.slice(0, 9).map(p => `
+  $("#top-positions").innerHTML = `<div class="pos-list">${ex.positions.slice(0, 6).map(p => `
     <div class="pos-row" data-id="${p.id}">
       <span class="tico" style="background:${posColors[p.kind] || "var(--c5)"}">${esc(initials(p.name))}</span>
       <span class="nm">${esc(p.name)}<small>${KIND_LABEL[p.kind] || p.kind}${p.sector ? " · " + esc(p.sector) : ""}</small></span>
       <span class="val">${eur2.format(p.value)}</span><span class="wt">${pct(p.weight)}</span>
     </div>`).join("")}</div>`;
   $$("#top-positions .pos-row").forEach(r => r.addEventListener("click", () => {
-    setPref("detail", r.dataset.id); showPage("forecast"); showTab("forecast", "detail");
+    showPage("forecast"); showTab("forecast", "holdings"); openDetail(r.dataset.id);
   }));
 }
 
@@ -547,6 +547,10 @@ function fillDetailSelect() {
   if (cur && portfolio.assets.some(a => a.id === cur)) sel.value = cur;
 }
 
+function openDetail(id) {
+  setPref("detail", id); $("#detail-select").value = id; loadDetail();
+  requestAnimationFrame(() => $("#detail-anchor").scrollIntoView({ behavior: "smooth", block: "start" }));
+}
 let detailSeq = 0;
 async function loadDetail() {
   const sel = $("#detail-select");
@@ -614,7 +618,7 @@ function renderDetail(a, d) {
       ${p.summary ? `<p class="desc">${esc(p.summary)}${p.summary.length >= 600 ? "…" : ""}</p>` : ""}</div>`;
   }
   const c = d.climate;
-  const climateHtml = c ? `<div class="card"><div class="card-head"><h2>Market climate today</h2><span class="muted">used only if Market climate is on</span></div>
+  const climateHtml = c ? `<div class="card"><div class="card-head"><h2>Today's market</h2><span class="muted">used only if "Adjust for today's market" is on</span></div>
     <div class="facts">${fact("Volatility now / normal", `${pct(c.vol_now)} / ${pct(c.vol_long)}`)}
       ${fact("Last 12 months vs average", `${spct(c.mom12)} / ${spct(c.avg12)}`)}
       ${fact("Price vs long-term trend", spct(c.trend_dev, 0))}
@@ -921,7 +925,7 @@ function renderHoldingsForecast() {
     const k = h.dataset.sort; hfSort = { key: k, asc: hfSort.key === k ? !hfSort.asc : k === "name" }; renderHoldingsForecast();
   }));
   $$("#hf-table tbody tr[data-id]").forEach(tr => tr.addEventListener("click", () => {
-    setPref("detail", tr.dataset.id); $("#detail-select").value = tr.dataset.id; showTab("forecast", "detail");
+    openDetail(tr.dataset.id);
   }));
 }
 
@@ -963,7 +967,7 @@ function renderHoldingForecast(a, f) {
   if (f.auto && f.auto.annual_return != null) steps.push(["Expected return worked out by the app", spct(f.auto.annual_return)]);
   if (f.auto && f.auto.matures_in_months != null && f.auto.matures_in_months < H) steps.push([`Matures in ${fmtDate(f.auto.maturity)}`,
     f.auto.method === "distressed" ? `repaid with a ${pct(Math.min(1, f.auto.price / 100), 0)} chance` : "repaid, then cash"]);
-  if (f.climate_tilt != null) steps.push(["Market climate, next 12 months", pp(f.climate_tilt)]);
+  if (f.climate_tilt != null) steps.push(["Today's market, next 12 months", pp(f.climate_tilt)]);
   if (["etf"].includes(f.kind)) steps.push(["Fund costs (TER)", "already in the price"]);
   steps.push(["Tax on gains when you sell", pct(f.tax_rate, 1)]);
   if (f.real) steps.push(["Inflation", `${pct(s.inflation_now)} now, then 2%`]);
@@ -1037,7 +1041,7 @@ const pp = v => (v >= 0 ? "+" : "") + (v * 100).toFixed(1) + " pts";
 const pill = (v, txt) => `<span class="pill ${v > 0.0005 ? "up" : v < -0.0005 ? "down" : "flat"}">${txt}</span>`;
 function renderClimate(res) {
   const on = !!res.climate;
-  $("#climate-card").hidden = !on; $("#climate-off").hidden = on;
+  $("#climate-card").hidden = !on;
   if (!on) return;
   $("#climate-table").innerHTML = `<thead><tr><th>Holding</th><th>Volatility now / normal</th><th>12-month trend / average</th>
     <th>Valuation vs long-term trend</th><th>News (30 days)</th><th class="num">Effect, next 12 months</th></tr></thead>
@@ -1320,7 +1324,7 @@ function initProfiles() {
   });
 }
 
-// ================================================================ PRODUCTS (step 1)
+// ================================================================ PRODUCTS you added by ISIN (Portfolio → ⋯)
 let prodData = null;
 async function loadProducts(force) {
   if (!force && !productsDirty && prodData) return renderProducts();
@@ -1331,68 +1335,32 @@ async function loadProducts(force) {
 function yrsSince(ym) { return ym ? String(ym).slice(0, 4) : "–"; }
 function renderProducts() {
   const d = prodData; if (!d) return;
-  $("#bridge-card").hidden = !!d.bridge;
-  $("#bridge-info").innerHTML = d.bridge ? `data bridge connected · <button class="link" id="bridge-change">change</button>` : "";
-  const bc = $("#bridge-change"); if (bc) bc.addEventListener("click", () => { $("#bridge-card").hidden = false; $("#bridge-url").value = d.bridge; });
-  $("#map-go").disabled = !d.bridge;
-  const inPf = new Set(portfolio.assets.map(a => (a.isin || "").toUpperCase()));
+  $("#bridge-info").innerHTML = d.bridge ? `connected · <button class="link" id="bridge-change">change</button>`
+    : `<b>not set</b>: without it new ISINs can't be looked up`;
+  $("#bridge-edit").hidden = !!d.bridge;
+  const bc = $("#bridge-change"); if (bc) bc.addEventListener("click", () => { $("#bridge-edit").hidden = false; $("#bridge-url").value = d.bridge; });
   const hist = p => p.kind === "bond" ? `matures ${fmtDate(p.maturity)}` :
     `since ${yrsSince(p.start)}${p.proxies && p.proxies.length ? ` <span class="sym">· index since ${yrsSince(p.ext_start)}</span>` : ""}`;
-  const addBtn = p => inPf.has(p.key.toUpperCase()) ? `<span class="sym">in your portfolio</span>` : `<button class="ghost small" data-padd="${esc(p.key)}">+ Add to portfolio</button>`;
-  const row = (p, mine) => `<tr data-key="${esc(p.key)}">
-      <td><b>${esc(p.name)}</b><div class="sym">${esc(p.key)}${p.symbol && p.symbol !== p.key ? " · " + esc(p.symbol) : ""}${p.quoted && p.quoted !== "EUR" ? ` · quoted in ${esc(p.quoted)}, converted to EUR` : ""}</div></td>
-      <td><span class="kind-tag">${KIND_LABEL[p.kind] || p.kind}</span></td>
-      <td>${hist(p)}</td>
-      <td class="num">${p.cagr != null ? spct(p.cagr) : "–"}</td><td class="num">${p.vol != null ? pct(p.vol, 0) : "–"}</td>
-      ${mine ? `<td class="sym">${p.last_date ? "prices to " + fmtDate(p.last_date) : ""}</td>` : ""}
-      <td class="num">${addBtn(p)}${mine ? ` <button class="icon" data-pdel="${esc(p.key)}" title="Remove from the app">✕</button>` : ""}</td></tr>`;
-  const head = mine => `<thead><tr><th>Product</th><th>Type</th><th>History</th><th class="num" title="Average yearly return of its own history, in EUR">Avg / yr</th><th class="num">Volatility</th>${mine ? "<th></th>" : ""}<th></th></tr></thead>`;
-  $("#prod-mine").innerHTML = d.mine.length ? head(true) + `<tbody>${d.mine.map(p => row(p, true)).join("")}</tbody>`
-    : `<tbody><tr><td class="muted">Nothing yet: add a product above, or just type its ISIN in the Portfolio.</td></tr></tbody>`;
-  const f = ($("#prod-filter").value || "").toLowerCase().trim();
-  const base = d.base.filter(p => !f || `${p.key} ${p.symbol || ""} ${p.name}`.toLowerCase().includes(f)).sort((a, b) => a.name.localeCompare(b.name));
-  $("#prod-base-sub").textContent = `${d.base.length} products updated every night${d.built ? " · last update " + fmtDate(d.built) : ""}`;
-  $("#prod-base").innerHTML = head(false) + `<tbody>${base.map(p => row(p, false)).join("")}</tbody>`;
+  $("#prod-mine").innerHTML = d.mine.length ? `<thead><tr><th>Product</th><th>History</th><th></th><th></th></tr></thead><tbody>${d.mine.map(p => `<tr>
+      <td><b>${esc(p.name)}</b><div class="sym">${esc(p.key)} · ${KIND_LABEL[p.kind] || p.kind}${p.quoted && p.quoted !== "EUR" ? ` · quoted in ${esc(p.quoted)}, converted to EUR` : ""}</div></td>
+      <td>${hist(p)}</td><td class="sym">${p.last_date ? "prices to " + fmtDate(p.last_date) : ""}</td>
+      <td class="num"><button class="icon" data-pdel="${esc(p.key)}" title="Remove from the app">✕</button></td></tr>`).join("")}</tbody>`
+    : `<tbody><tr><td class="muted">None yet: type an ISIN in the table and the app looks it up by itself.</td></tr></tbody>`;
 }
 function setMapStatus(el, text, cls = "") { el.textContent = text; el.className = "map-status " + cls; }
-async function mapFromInput() {
-  const q = $("#map-q").value.trim(); if (!q) return;
-  const st = $("#map-status");
-  setMapStatus(st, `Looking up ${q.toUpperCase()} on the internet…`, "busy"); $("#map-go").disabled = true;
-  try {
-    const p = await api("/api/products/map", { method: "POST", body: JSON.stringify({ q }) });
-    productsDirty = true; await loadProducts();
-    setMapStatus(st, p.kind === "bond" ? `✓ ${p.name}: bond recognised (coupon and maturity). Add it to your portfolio with its price.`
-      : `✓ ${p.name} (${p.symbol}) added: prices since ${yrsSince(p.start)}${p.proxies.length ? `, with the ${p.proxies.join(" and ")} before that` : ""}.`, "ok");
-    $("#map-q").value = "";
-  } catch (err) { setMapStatus(st, err.message, "err"); }
-  $("#map-go").disabled = !bridgeUrl;
-}
-function addToPortfolio(key) {
-  const p = prodData && [...prodData.mine, ...prodData.base].find(x => x.key === key); if (!p) return;
-  const id = "a" + Date.now();
-  const a = { id, kind: p.kind, name: p.name, isin: p.key, symbol: p.symbol || undefined, value: 0, monthly: 0, enabled: true, annual_return: null };
-  if (p.kind === "crypto") a.tax = 0.33;
-  if (p.kind === "bond") a.volatility = null;
-  portfolio.assets.push(a); placeInSection(a); renderAssets(); markDirty();
-  showPage("holdings");
-  const inp = $(`tr[data-id="${id}"] input[data-f="value"]`); if (inp) { inp.focus(); inp.select(); inp.scrollIntoView({ block: "center" }); }
-}
 function initProducts() {
-  $("#map-go").addEventListener("click", mapFromInput);
-  $("#map-q").addEventListener("keydown", e => { if (e.key === "Enter") mapFromInput(); });
-  $("#prod-filter").addEventListener("input", renderProducts);
-  $("#page-products").addEventListener("click", async e => {
-    const add = e.target.closest("[data-padd]"), del = e.target.closest("[data-pdel]");
-    if (add) addToPortfolio(add.dataset.padd);
-    if (del) {
-      if (!confirm("Remove this product from the app? Holdings that use it will be simulated with a similar index until you add it again.")) return;
-      await api("/api/products/" + encodeURIComponent(del.dataset.pdel), { method: "DELETE" });
-      productsDirty = true; loadProducts();
-    }
+  $("#more-btn").addEventListener("click", () => {
+    const p = $("#prof-more"); p.hidden = !p.hidden; $("#more-btn").setAttribute("aria-expanded", !p.hidden);
+    if (!p.hidden) loadProducts().catch(err => setMapStatus($("#prod-status"), err.message, "err"));
+  });
+  $("#prod-mine").addEventListener("click", async e => {
+    const del = e.target.closest("[data-pdel]"); if (!del) return;
+    if (!confirm("Remove this product from the app? Holdings that use it will be simulated with a similar index until you add it again.")) return;
+    await api("/api/products/" + encodeURIComponent(del.dataset.pdel), { method: "DELETE" });
+    productsDirty = true; loadProducts();
   });
   $("#prod-refresh").addEventListener("click", async () => {
-    const st = $("#map-status"); setMapStatus(st, "Updating the prices of the products you added…", "busy");
+    const st = $("#prod-status"); setMapStatus(st, "Updating the prices of the products you added…", "busy");
     try { const r = await api("/api/products/refresh", { method: "POST", body: JSON.stringify({ force: true }) });
       productsDirty = true; await loadProducts(); setMapStatus(st, `✓ ${r.refreshed.length} updated`, "ok"); schedule(0); }
     catch (err) { setMapStatus(st, err.message, "err"); }
@@ -1401,9 +1369,20 @@ function initProducts() {
     const st = $("#bridge-status"), url = $("#bridge-url").value.trim();
     setMapStatus(st, "Testing the bridge…", "busy");
     try { await api("/api/bridge", { method: "PUT", body: JSON.stringify({ url }) }); productsDirty = true; await loadProducts(true);
-      setMapStatus(st, "✓ Connected", "ok"); $("#map-q").focus(); }
+      setMapStatus(st, "✓ Connected", "ok"); }
     catch (err) { setMapStatus(st, "It doesn't answer: " + err.message, "err"); }
   });
+}
+// small pop-up menus (⚙ Options, + Add): open on click, close on a click elsewhere or Esc
+function initPops() {
+  const pairs = [["#opt-btn", "#opt-pop"], ["#add-btn", "#add-pop"]];
+  const close = except => pairs.forEach(([b, p]) => { if (p !== except) { $(p).hidden = true; $(b).setAttribute("aria-expanded", "false"); } });
+  pairs.forEach(([b, p]) => $(b).addEventListener("click", e => {
+    e.stopPropagation(); const open = $(p).hidden; close(p); $(p).hidden = !open; $(b).setAttribute("aria-expanded", String(open));
+  }));
+  document.addEventListener("click", e => { if (!e.target.closest(".pop")) close(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
+  $$("#add-pop [data-add]").forEach(b => b.addEventListener("click", () => close()));
 }
 // prices of the products you added: refreshed once a day, quietly
 async function refreshProductsQuietly() {
@@ -1432,6 +1411,12 @@ function initPlan() {
   }));
   $("#plan-already").addEventListener("change", () => { if ($("#plan-out").innerHTML) runPlan(); });
   ["plan-target", "plan-years", "plan-budget"].forEach(id => $("#" + id).addEventListener("keydown", e => { if (e.key === "Enter") runPlan(); }));
+  // the goal and its years are also the forecast's goal and horizon (Future chart, chance of reaching it)
+  $("#plan-target").addEventListener("change", () => { const t = parseFloat($("#plan-target").value); $("#s-target").value = t > 0 ? t : ""; schedule(0); });
+  $("#plan-years").addEventListener("change", () => {
+    const y = Math.min(50, Math.max(1, parseInt($("#plan-years").value) || 1));
+    $("#s-years").value = y; $("#s-months").value = 0; syncHorizon(); schedule(0);
+  });
 }
 async function runPlan() {
   const target = parseFloat($("#plan-target").value), years = parseInt($("#plan-years").value), prob = +$("#plan-prob").value;
@@ -1482,7 +1467,7 @@ function bindPlanApply(r) {
   $("#plan-apply").addEventListener("click", () => {
     for (const x of r.split) { const a = portfolio.assets.find(y => y.id === x.id); if (a) a.monthly = Math.round(x.monthly); }
     pacState.pct = {}; pacState.dirty = false; renderAssets(); schedule(0);
-    $("#plan-apply").textContent = "✓ Applied to My PAC"; $("#plan-apply").disabled = true;
+    $("#plan-apply").textContent = "✓ Applied to your monthly plan"; $("#plan-apply").disabled = true;
   });
 }
 
@@ -1512,18 +1497,13 @@ async function init() {
     renderAssets(); renderTotals(); renderRecon(); markDirty();
   });
   $$("[data-add]").forEach(b => b.addEventListener("click", () => addAsset(b.dataset.add)));
-  $$(".settings input, .settings select").forEach(i => i.addEventListener("input", () => schedule()));
-  $("#btn-run").addEventListener("click", () => schedule(0));
+  $$(".head-tools input").forEach(i => i.addEventListener("input", () => schedule()));
   $("#hold-save").addEventListener("click", saveHoldings);
   // Assumptions columns in the Portfolio table
   $("#show-adv").addEventListener("change", e => { $("#assets").classList.toggle("show-adv", e.target.checked); setPref("showAdv", e.target.checked); });
-  // forecast horizon, also on the Advanced page: same setting as the Dashboard
-  $$(".hz-years").forEach(i => i.addEventListener("change", () => {
-    const y = Math.min(50, Math.max(1, parseInt(i.value) || 1));
-    $("#s-years").value = y; $("#s-months").value = 0; syncHorizon(); schedule(0);
-  }));
   $("#s-years").addEventListener("input", syncHorizon); $("#s-months").addEventListener("input", syncHorizon);
   initProducts();
+  initPops();
   initPlan();
   $("#hold-discard").addEventListener("click", discardHoldings);
   window.addEventListener("beforeunload", e => { if (holdDirty) { e.preventDefault(); e.returnValue = ""; } });

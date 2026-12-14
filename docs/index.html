@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="PAC Simulator">
-<link rel="stylesheet" href="style.css?v=20261207g">
+<link rel="stylesheet" href="style.css?v=20261214a">
 <script>document.documentElement.dataset.theme = localStorage.getItem("theme") || "light";</script>
 </head>
 <body>
@@ -29,10 +29,9 @@
   <div id="p-main-badge" class="badge-main" hidden>★ Main portfolio</div>
 
   <nav class="nav">
-    <button data-page="products"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><span class="step">1</span>Products</button>
-    <button data-page="holdings"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="step">2</span>Portfolio</button>
-    <button data-page="home" class="active"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span class="step">3</span>Dashboard</button>
-    <button data-page="forecast"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="step">4</span>Advanced</button>
+    <button data-page="holdings"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="step">1</span>Portfolio</button>
+    <button data-page="home" class="active"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span class="step">2</span>Dashboard</button>
+    <button data-page="forecast"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="step">3</span>Advanced</button>
   </nav>
 
   <div class="side-foot">
@@ -48,51 +47,26 @@
 <!-- ============================================================ MAIN -->
 <main class="main">
 
-<!-- ------------------------------------------------ PRODUCTS -->
-<section class="page" id="page-products" hidden>
-  <header class="page-head">
-    <div><h1>Products</h1><p class="sub">The ETFs, stocks, crypto and bonds the app knows. Add any other one with its ISIN: the app looks it up on the internet by itself.</p></div>
-  </header>
-
-  <div class="card" id="bridge-card" hidden>
-    <div class="card-head"><h2>Set up the data bridge</h2><span class="muted">once, a few minutes</span></div>
-    <p class="desc">Browsers aren't allowed to read Yahoo Finance directly, so the app asks a tiny free "bridge" on Cloudflare to do it.
-      Paste its address here (it looks like <code>https://pac-bridge.your-name.workers.dev</code>).</p>
-    <div class="map-row">
-      <input id="bridge-url" placeholder="https://pac-bridge.…workers.dev" autocomplete="off">
-      <button class="primary" id="bridge-save">Save and test</button>
-    </div>
-    <p class="map-status" id="bridge-status"></p>
-  </div>
-
-  <div class="card">
-    <div class="card-head"><h2>Add a product</h2><span class="muted" id="bridge-info"></span></div>
-    <div class="map-row">
-      <input id="map-q" placeholder="ISIN (best), e.g. IE00BJ0KDQ92 · or a ticker, e.g. MSFT" autocomplete="off" spellcheck="false">
-      <button class="primary" id="map-go">Find and add</button>
-    </div>
-    <p class="map-status" id="map-status"></p>
-    <p class="note">The app finds the listing with the longest history, downloads all its prices, converts them to euro and, for young
-      products, adds the history of an index of the same market back to 1972 (so the forecast includes past crises). It takes a few seconds.
-      Products you add stay in this browser; their prices refresh by themselves once a day when you open the app.</p>
-  </div>
-
-  <div class="card">
-    <div class="card-head"><h2>Added by you</h2><button class="ghost small" id="prod-refresh">↻ Update prices</button></div>
-    <div class="table-wrap"><table class="grid" id="prod-mine"></table></div>
-  </div>
-
-  <div class="card">
-    <div class="card-head"><h2>Already in the app</h2><input id="prod-filter" class="filter" placeholder="Filter…" autocomplete="off"></div>
-    <p class="card-sub" id="prod-base-sub"></p>
-    <div class="table-wrap prod-base"><table class="grid" id="prod-base"></table></div>
-  </div>
-</section>
-
 <!-- ------------------------------------------------ HOME -->
 <section class="page" id="page-home">
   <header class="page-head">
-    <div><h1>Dashboard</h1><p class="sub" id="home-sub">Your portfolio at a glance</p></div>
+    <div><h1>Dashboard</h1><p class="sub" id="home-sub"></p></div>
+    <div class="head-tools">
+      <label class="hz">Horizon <span class="inline"><input id="s-years" type="number" min="0" max="50" step="1"> yrs
+        <input id="s-months" type="number" min="0" max="11" step="1"> mo</span></label>
+      <div class="pop-wrap">
+        <button class="ghost small" id="opt-btn" aria-expanded="false">⚙ Options</button>
+        <div class="pop opts" id="opt-pop" hidden>
+          <label class="switch" title="Show every amount after inflation, i.e. in what it can buy today. The rate is downloaded automatically."><input id="s-inflation" type="checkbox"><span class="track"></span>
+            <span>In today's money <small id="infl-note" class="sw-note">after inflation · recommended</small></span></label>
+          <label class="switch" title="Use market history back to 1972 (via indices) for products that are younger. Includes the 2000 and 2008 crashes, so forecasts are less optimistic."><input id="s-extend" type="checkbox"><span class="track"></span>
+            <span>Include past crises <small class="sw-note">history since 1972 · recommended</small></span></label>
+          <label class="switch" title="Let today's conditions (volatility, recent trend, valuations, news) nudge the next months of the forecast. Off = pure history."><input id="s-climate" type="checkbox"><span class="track"></span>
+            <span>Adjust for today's market <small class="sw-note">volatility, trend, valuation, news</small></span></label>
+          <input id="s-target" type="hidden">
+        </div>
+      </div>
+    </div>
   </header>
 
   <div class="kpis kpis-4" id="home-kpis"></div>
@@ -100,7 +74,7 @@
   <div class="grid-1-1">
     <div class="card">
       <div class="card-head">
-        <div><h2>Past · what your ETFs and stocks did</h2><p class="card-sub" id="perf-sub"></p></div>
+        <div><h2>Past</h2><p class="card-sub" id="perf-sub"></p></div>
         <div class="seg" id="perf-range">
           <button data-y="1">1Y</button><button data-y="3">3Y</button><button data-y="5" class="active">5Y</button><button data-y="10">10Y</button>
         </div>
@@ -110,7 +84,7 @@
     </div>
     <div class="card">
       <div class="card-head">
-        <div><h2>Future · where you could be</h2><p class="card-sub" id="fut-sub"></p></div>
+        <div><h2>Future</h2><p class="card-sub" id="fut-sub"></p></div>
         <button class="link" data-goto="forecast">Details →</button>
       </div>
       <div class="chart" id="mini-fan"></div>
@@ -118,39 +92,20 @@
     </div>
   </div>
 
-  <div class="settings-inline">
-    <div class="settings">
-      <label>Forecast horizon <i class="help" title="How far into the future to simulate.">?</i>
-        <span class="inline"><input id="s-years" type="number" min="0" max="50" step="1"> years
-        <input id="s-months" type="number" min="0" max="11" step="1"> months</span></label>
-      <label>Goal € <span class="opt">optional</span> <i class="help" title="An amount you want to have by the end of the horizon (e.g. 20,000 for a house deposit). The Future chart shows it as a green line and tells you the chance of getting there. Leave empty if you have no target.">?</i>
-        <input id="s-target" type="number" min="0" step="100" placeholder="e.g. 20000"></label>
-      <label class="switch" title="Show every amount in today's euros, i.e. after inflation, so you see real purchasing power. The rate is downloaded automatically."><input id="s-inflation" type="checkbox"><span class="track"></span>
-        <span>In today's money <small id="infl-note" class="sw-note">inflation worked out automatically</small></span></label>
-      <label class="switch" title="Use market history back to 1972 (via indices) instead of only the years each ETF exists. Includes the 2000 and 2008 crashes, so forecasts are more realistic and less optimistic. Recommended."><input id="s-extend" type="checkbox"><span class="track"></span>
-        <span>Include past crises <small class="sw-note">history since 1972 · recommended</small></span></label>
-      <label class="switch" title="Let today's conditions (volatility, recent trend, valuations, news) nudge the next months of the forecast. Off = pure history."><input id="s-climate" type="checkbox"><span class="track"></span>
-        <span>Adjust for today's market <small class="sw-note">see the Market climate tab</small></span></label>
-      <button id="btn-run" class="primary">Run</button>
-    </div>
-  </div>
-
-
   <div class="card" id="plan-card">
-    <div class="card-head"><div><h2>Reach your goal</h2><p class="card-sub">how much to put in each month to get there in time</p></div></div>
-    <div class="plan-modes">
+    <div class="card-head"><h2>Your goal</h2>
       <div class="seg" id="plan-mode">
-        <button data-m="need" class="active">How much a month do I need?</button>
-        <button data-m="budget">What do I get with my budget?</button>
+        <button data-m="need" class="active">Monthly amount I need</button>
+        <button data-m="budget">What my budget gets me</button>
       </div>
-      <label class="switch" title="On: what you already have counts towards the goal. Off: you start from zero, only the monthly payments count."><input id="plan-already" type="checkbox" checked><span class="track"></span>
-        <span>Count what I already have <small class="sw-note" id="plan-already-note"></small></span></label>
     </div>
     <div class="plan-row">
-      <label id="plan-budget-wrap" hidden>I can put <span class="inline">€ <input id="plan-budget" type="number" min="0" step="10" placeholder="e.g. 200"> / month</span></label>
       <label>I want <span class="inline">€ <input id="plan-target" type="number" min="0" step="1000" placeholder="e.g. 50000"></span></label>
       <label>in <span class="inline"><input id="plan-years" type="number" min="1" max="50" step="1"> years</span></label>
-      <label>with <select id="plan-prob"><option value="0.5">a 50% chance (most likely)</option><option value="0.75" selected>a 75% chance</option><option value="0.9">a 90% chance (safe side)</option></select></label>
+      <label id="plan-budget-wrap" hidden>putting in <span class="inline">€ <input id="plan-budget" type="number" min="0" step="10" placeholder="e.g. 200"> / month</span></label>
+      <label>with <select id="plan-prob"><option value="0.5">a 50% chance</option><option value="0.75" selected>a 75% chance</option><option value="0.9">a 90% chance</option></select></label>
+      <label class="switch" title="On: what you already have counts towards the goal. Off: you start from zero, only the monthly payments count."><input id="plan-already" type="checkbox" checked><span class="track"></span>
+        <span>Count what I have <small class="sw-note" id="plan-already-note"></small></span></label>
       <button class="primary" id="plan-go">Work it out</button>
     </div>
     <div id="plan-out"></div>
@@ -159,11 +114,11 @@
   <div class="grid-2-1">
     <div class="card" id="pac-card">
       <div class="card-head">
-        <div><h2>My PAC</h2><p class="card-sub">your monthly plan: change it here and the forecast updates</p></div>
+        <h2>My monthly plan</h2>
         <span class="pac-total" id="pac-total"></span>
       </div>
       <div class="pac-split">
-        <label>Invested in ETFs &amp; stocks <span class="inline">€ <input id="pac-invested" type="number" min="0" step="1"> / month</span></label>
+        <label>Invested <span class="inline">€ <input id="pac-invested" type="number" min="0" step="1"> / month</span></label>
         <label>To cash <span class="inline">€ <input id="pac-cash" type="number" min="0" step="1"> / month</span></label>
         <div class="pac-bar" id="pac-bar"></div>
       </div>
@@ -174,47 +129,40 @@
       </div>
     </div>
     <div class="card">
-      <div class="card-head"><h2>Allocation</h2><button class="link" data-goto="holdings">Edit holdings →</button></div>
+      <div class="card-head"><h2>What you own</h2><button class="link" data-goto="holdings">Edit →</button></div>
       <div id="alloc-donut" class="donut-wrap donut-col"></div>
+      <div id="top-positions"></div>
     </div>
-  </div>
-
-  <div class="card">
-    <div class="card-head"><h2>Largest positions</h2><span class="muted">click one for its details</span></div>
-    <div id="top-positions"></div>
   </div>
 </section>
 
 <!-- ------------------------------------------------ ADVANCED -->
 <section class="page" id="page-forecast" hidden>
   <header class="page-head">
-    <div><h1>Advanced</h1><p class="sub">Details for the curious: full forecast, exposure, single holdings, risk analytics</p></div>
+    <div><h1>Advanced</h1></div>
     <div class="tabs" data-tabs="forecast">
-      <button data-tab="holdings" class="active">Holdings forecast</button>
-      <button data-tab="projection">Forecast details</button>
+      <button data-tab="holdings" class="active">Holdings</button>
+      <button data-tab="projection">Portfolio forecast</button>
       <button data-tab="exposure">Exposure</button>
-      <button data-tab="detail">Holding detail</button>
-      <button data-tab="climate">Market climate</button>
-      <button data-tab="analytics">Risk analytics</button>
       <button data-tab="compare">Compare profiles</button>
     </div>
   </header>
-  <div class="adv-bar">
-    <label>Forecast horizon <span class="inline"><input class="hz-years" type="number" min="1" max="50" step="1"> years</span></label>
-    <span class="note">Goal, inflation, crises and market climate are on the Dashboard.</span>
-  </div>
 
   <div class="tab" id="tab-forecast-holdings">
     <div class="card">
       <div class="card-head">
-        <div><h2>Forecast for each holding</h2><p class="card-sub" id="hf-sub">each product simulated on its own, with its own monthly plan</p></div>
-        <span class="muted">click a column to sort · click a row for its details</span>
+        <div><h2>Forecast for each holding</h2><p class="card-sub" id="hf-sub"></p></div>
+        <span class="muted">click a row for its details</span>
       </div>
       <div class="table-wrap"><table class="grid hf-table" id="hf-table"></table></div>
-      <p class="note">Return per year = money-weighted, after tax on gains (and after inflation when "In today's money" is on), from the
-        pessimistic (worse only 1 time in 10) to the optimistic case (better only 1 time in 10). Each holding is simulated alone, so the
-        values don't add up exactly to the portfolio forecast: holdings rarely all do well or badly together.</p>
+      <p class="note">Return per year after tax, from pessimistic (worse 1 time in 10) to optimistic (better 1 time in 10). Each holding is
+        simulated on its own, so the values don't add up exactly to the portfolio forecast.</p>
     </div>
+    <div class="card detail-pick" id="detail-anchor">
+      <label for="detail-select">Details of</label>
+      <select id="detail-select"></select>
+    </div>
+    <div id="detail-body"></div>
   </div>
 
   <div class="tab" id="tab-forecast-projection" hidden>
@@ -230,59 +178,24 @@
         </div>
       </div>
       <div class="chart tall" id="chart"></div>
-      <p class="note">"Net" = what you would get selling everything that month, after capital-gains tax. Bands show where the result
-        falls in 90% and 50% of the scenarios, built from real past months.</p>
+      <p class="note">"Net" = what you would get selling everything that month, after tax. Bands show where the result falls in 90% and 50%
+        of the scenarios, built from real past months.</p>
+    </div>
+    <div class="card" id="climate-card" hidden>
+      <div class="card-head"><h2>Today's market</h2><span class="muted" id="climate-sum"></span></div>
+      <div class="table-wrap"><table class="grid" id="climate-table"></table></div>
+      <div id="news-list"></div>
+      <p class="note">Current <b>volatility</b> widens or narrows the next months (back to normal with a 4-month half-life). The <b>12-month
+        trend</b> shifts the next 12 months (max ±2 pts/yr). <b>Valuation</b> shifts the next 10 years (max ±2 pts/yr). <b>News</b> only the next
+        3 months (max ±1 pt/yr). After that the forecast is pure history.</p>
     </div>
     <div class="card">
       <div class="card-head"><h2>History and result per holding</h2></div>
       <div class="table-wrap"><table id="results" class="grid"></table></div>
-      <p class="note">Compound annual returns in EUR, dividends reinvested, TER already in the price. 1/3/5/10Y are the real instrument;
-        average, volatility and drawdown use the long history when enabled.</p>
-    </div>
-  </div>
-
-  <div class="tab" id="tab-forecast-exposure" hidden>
-    <div class="grid-1-1">
-      <div class="card"><div class="card-head"><h2>Asset classes</h2><span class="muted" id="exp-total"></span></div><div id="exp-classes" class="donut-wrap"></div></div>
-      <div class="card"><div class="card-head"><h2>Regions</h2><span class="muted">of the equity part · ETF splits approximate</span></div><div id="exp-regions"></div></div>
-    </div>
-    <div class="grid-1-1">
-      <div class="card"><div class="card-head"><h2>Sectors</h2><span class="muted">of the equity part, looking inside ETFs</span></div><div id="exp-sectors"></div></div>
-      <div class="card"><div class="card-head"><h2>Biggest underlying companies</h2><span class="muted">direct stocks + ETF top holdings</span></div><div id="exp-look"></div></div>
+      <p class="note">Yearly returns in EUR, dividends reinvested, costs already in the price.</p>
     </div>
     <div class="card">
-      <div class="card-head"><h2>Themes &amp; commodities</h2><span class="muted">gold, crypto, defense, leverage…</span></div>
-      <div id="exp-themes" class="chips"></div>
-    </div>
-  </div>
-
-  <div class="tab" id="tab-forecast-detail" hidden>
-    <div class="card detail-pick">
-      <label for="detail-select">Holding</label>
-      <select id="detail-select"></select>
-    </div>
-    <div id="detail-body"></div>
-  </div>
-  <div class="tab" id="tab-forecast-climate" hidden>
-    <div class="card" id="climate-off">
-      <h2>Market climate is off</h2>
-      <p class="muted">Turn on <b>Market climate</b> above to let today's conditions (volatility, 12-month trend, valuation vs long-term trend,
-        news sentiment) adjust the next months of the forecast. When it's off, the forecast uses only the historical record.</p>
-    </div>
-    <div class="card" id="climate-card" hidden>
-      <div class="card-head"><h2>Market climate</h2><span class="muted" id="climate-sum"></span></div>
-      <div class="table-wrap"><table class="grid" id="climate-table"></table></div>
-      <div id="news-list"></div>
-      <p class="note"><b>How it works</b>: current <b>volatility</b> widens or narrows the scenario band for the next months (back to normal with a
-        4-month half-life). The <b>12-month trend</b> shifts the next 12 months (max ±2 pts/yr). <b>Valuation</b> (price vs its long-term trend)
-        shifts the next 10 years (max ±2 pts/yr). <b>News</b> only affects the next 3 months (max ±1 pt/yr) and is ignored with fewer than 5
-        clear headlines. After that the forecast is pure history.</p>
-    </div>
-  </div>
-
-  <div class="tab" id="tab-forecast-analytics" hidden>
-    <div class="card">
-      <div class="card-head"><h2>Portfolio backtest</h2><span class="muted" id="an-sub"></span></div>
+      <div class="card-head"><h2>Backtest</h2><span class="muted" id="an-sub"></span></div>
       <div id="an-port" class="kpis small-kpis"></div>
       <div class="grid-1-1 inner">
         <div><h3>Composition (money over the horizon)</h3><div id="an-comp"></div></div>
@@ -293,6 +206,21 @@
       <div class="table-wrap"><table class="grid" id="an-inst"></table></div></div>
     <div class="card"><div class="card-head"><h2>Correlations</h2><span class="muted">1 = move together · 0 = independent</span></div>
       <div class="table-wrap" id="an-corr"></div><p class="note" id="an-note"></p></div>
+  </div>
+
+  <div class="tab" id="tab-forecast-exposure" hidden>
+    <div class="grid-1-1">
+      <div class="card"><div class="card-head"><h2>Asset classes</h2><span class="muted" id="exp-total"></span></div><div id="exp-classes" class="donut-wrap"></div></div>
+      <div class="card"><div class="card-head"><h2>Regions</h2><span class="muted">of the equity part</span></div><div id="exp-regions"></div></div>
+    </div>
+    <div class="grid-1-1">
+      <div class="card"><div class="card-head"><h2>Sectors</h2><span class="muted">looking inside ETFs</span></div><div id="exp-sectors"></div></div>
+      <div class="card"><div class="card-head"><h2>Biggest underlying companies</h2></div><div id="exp-look"></div></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Themes &amp; commodities</h2></div>
+      <div id="exp-themes" class="chips"></div>
+    </div>
   </div>
 
   <div class="tab" id="tab-forecast-compare" hidden>
@@ -308,49 +236,60 @@
   </div>
 </section>
 
-<!-- ------------------------------------------------ HOLDINGS -->
+<!-- ------------------------------------------------ PORTFOLIO -->
 <section class="page" id="page-holdings" hidden>
   <header class="page-head">
-    <div><h1>Portfolio</h1><p class="sub">What you own: ISIN, what you paid, what it's worth today and your monthly plan. The app works out the rest.</p></div>
+    <div><h1>Portfolio</h1><p class="sub">What you own. The app works out the rest.</p></div>
+    <button class="ghost small" id="more-btn" aria-expanded="false">⋯ Profiles, Excel, products</button>
   </header>
 
-  <details class="card more" id="prof-more">
-    <summary>Profile, Excel and statement check</summary>
-    <div class="row-actions">
-      <button class="ghost small" id="p-new">+ New profile</button>
-      <button class="ghost small" id="p-dup">Duplicate</button>
-      <button class="ghost small" id="p-rename">Rename</button>
-      <button class="ghost small" id="p-setmain">★ Make main</button>
-      <button class="ghost small danger" id="p-del">Delete</button>
-      <button class="ghost small" id="p-export" title="Download this profile as a file (backup, or to move it to another computer)">Export</button>
-      <button class="ghost small" id="p-import" title="Add a profile from an exported file">Import…</button>
-      <input type="file" id="p-file" accept=".json,.xlsx,application/json" hidden>
-      <button class="ghost small" id="p-code-copy" title="A short text code of this profile: send it to your phone and paste it there">Copy profile code</button>
-      <button class="ghost small" id="p-code-paste" title="Add a profile from a code copied on another device">Paste profile code</button>
+  <div class="card more-panel" id="prof-more" hidden>
+    <div class="more-sec">
+      <h3>Profile</h3>
+      <div class="row-actions">
+        <button class="ghost small" id="p-new">+ New</button>
+        <button class="ghost small" id="p-dup">Duplicate</button>
+        <button class="ghost small" id="p-rename">Rename</button>
+        <button class="ghost small" id="p-setmain">★ Make main</button>
+        <button class="ghost small danger" id="p-del">Delete</button>
+        <button class="ghost small" id="p-export" title="Download this profile as a file (backup, or to move it to another computer)">Export</button>
+        <button class="ghost small" id="p-import" title="Add a profile from an exported file">Import…</button>
+        <input type="file" id="p-file" accept=".json,.xlsx,application/json" hidden>
+        <button class="ghost small" id="p-code-copy" title="A short text code of this profile: send it to your phone and paste it there">Copy code</button>
+        <button class="ghost small" id="p-code-paste" title="Add a profile from a code copied on another device">Paste code</button>
+      </div>
+      <input id="p-note" class="note-input" placeholder="Notes on this profile">
+      <p class="saved" id="p-saved"></p>
     </div>
 
-  <div class="excel-bar">
-    <div><b>Excel</b> <span class="muted">fill in your holdings in Excel and load them here: only ISIN and current value are required</span></div>
-    <div class="row-actions">
-      <button class="ghost small" id="x-template">⬇ Empty template</button>
-      <button class="ghost small" id="x-export">⬇ This profile to Excel</button>
-      <button class="primary small" id="x-import">⬆ Import Excel…</button>
-      <input type="file" id="x-file" accept=".xlsx" hidden>
+    <div class="more-sec">
+      <h3>Excel</h3>
+      <div class="row-actions">
+        <button class="ghost small" id="x-template">⬇ Empty template</button>
+        <button class="ghost small" id="x-export">⬇ This profile</button>
+        <button class="ghost small" id="x-import">⬆ Import…</button>
+        <input type="file" id="x-file" accept=".xlsx" hidden>
+      </div>
+    </div>
+
+    <div class="more-sec" id="recon-card">
+      <h3>Check against your statement <span class="muted" id="recon-sub"></span></h3>
+      <div class="table-wrap"><table class="grid" id="recon"></table></div>
+      <p class="note">Type the totals printed on your broker statement: each section shows ✓ when the holdings add up to the cent.</p>
+    </div>
+
+    <div class="more-sec">
+      <h3>Products you added by ISIN <button class="ghost small" id="prod-refresh">↻ Update prices</button></h3>
+      <p class="map-status" id="prod-status"></p>
+      <div class="table-wrap"><table class="grid" id="prod-mine"></table></div>
+      <p class="note">Data bridge: <span id="bridge-info"></span></p>
+      <div class="map-row" id="bridge-edit" hidden>
+        <input id="bridge-url" placeholder="https://pac-bridge.…workers.dev" autocomplete="off">
+        <button class="primary small" id="bridge-save">Save and test</button>
+      </div>
+      <p class="map-status" id="bridge-status"></p>
     </div>
   </div>
-
-  <div>
-    <input id="p-note" class="note-input" placeholder="Notes on this profile (e.g. what-if: +€50/month on MSCI World, no Nasdaq)">
-    <p class="saved" id="p-saved"></p>
-  </div>
-
-  <div id="recon-card">
-    <div class="card-head"><h2>Check against your statement</h2><span class="muted" id="recon-sub"></span></div>
-    <div class="table-wrap"><table class="grid" id="recon"></table></div>
-    <p class="note">Type the totals printed on your broker statement (or fill the <b>Statement</b> sheet of the Excel file):
-      each section shows ✓ when the holdings add up to the cent.</p>
-  </div>
-  </details>
 
   <div class="hold-bar" id="hold-bar" hidden>
     <span><b>Unsaved changes</b> · the forecast updates when you save</span>
@@ -359,20 +298,22 @@
   </div>
   <div class="card">
     <div class="card-head">
-      <h2>Holdings</h2>
-      <div class="row-actions">
-        <button class="primary small" data-add="etf">+ Add product (ISIN)</button>
-        <button class="ghost small" data-add="cash">+ Cash</button>
-        <button class="ghost small" data-add="private">+ Private markets</button>
-        <button class="ghost small" data-add="manual">+ Fixed return</button>
-        <label class="switch small-switch" title="Show the columns with the assumptions (type, expected return, volatility, tax…). The app fills them by itself: change them only to override."><input id="show-adv" type="checkbox"><span class="track"></span><span>Assumptions</span></label>
+      <div class="pop-wrap">
+        <button class="primary small" id="add-btn" aria-expanded="false">+ Add</button>
+        <div class="pop add-menu" id="add-pop" hidden>
+          <button data-add="etf"><b>ETF, stock, crypto or bond</b><small>by ISIN, ticker or name · new ones are looked up online</small></button>
+          <button data-add="cash"><b>Cash</b><small>bank or broker account</small></button>
+          <button data-add="private"><b>Private markets</b><small>private equity, ELTIF…</small></button>
+          <button data-add="manual"><b>Fixed return</b><small>e.g. a deposit at 3%</small></button>
+        </div>
       </div>
+      <label class="switch small-switch" title="Show the columns with the assumptions (type, expected return, volatility, tax…). The app fills them by itself: change them only to override."><input id="show-adv" type="checkbox"><span class="track"></span><span>Assumptions</span></label>
     </div>
     <div class="table-wrap">
       <table id="assets" class="grid editor">
         <thead><tr>
           <th></th><th>Name</th><th>ISIN / ticker</th>
-          <th class="num" title="What you paid in total for it (on Trade Republic: average buy-in price × units). Only used to compute your gain and the tax if you sell. Optional.">Paid €</th>
+          <th class="num" title="What you paid in total for it (average buy-in price × units). Used for your gain and for the tax when you sell. Optional.">Paid €</th>
           <th class="num">Value today €</th><th class="num">Monthly €</th>
           <th class="adv">Type</th><th class="num adv" title="Leave empty: the app works it out">Exp. return %</th>
           <th class="num adv">Volatility %</th><th class="num adv" title="Share taxed at 12.5% instead of 26%">Gov. bonds %</th>
@@ -382,12 +323,8 @@
         <tbody></tbody><tfoot></tfoot>
       </table>
     </div>
-    <p class="note"><b>ISIN / ticker</b>: type the ISIN (or a name, e.g. "msci world") and pick a suggestion. A product the app doesn't know
-      yet is looked up on the internet by itself (Products page). <b>Assumptions</b> (switch above): <b>Exp. return</b>: leave it empty and the app works it out: real price history for ETFs, stocks and crypto; yield to maturity
-      (from coupon, maturity and price) for bonds; listed private equity for private markets; the ECB deposit rate for cash.
-      Type a value only to override it. <b>Paid</b>: what you paid in total for the holding (optional). It is not a fee: tax is due only
-      when you sell, on value minus what you paid; if empty, the app assumes you paid today's value (no tax on past gains).
-      <b>Tax</b>: empty = 26% (12.5% on the government-bond share); crypto 33%. <b>Proxy</b>: empty = automatic long-history stand-in.</p>
+    <p class="note">Type an ISIN or a name and pick a suggestion. <b>Paid</b> is optional: tax is due only when you sell, on value minus what you paid.
+      Expected return, volatility and tax are worked out by the app (switch on <b>Assumptions</b> to see or override them).</p>
   </div>
 </section>
 
@@ -455,10 +392,10 @@
 </dialog>
 
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="engine.js?v=20261207g"></script>
-<script src="mapper.js?v=20261207g"></script>
-<script src="backend.js?v=20261207g"></script>
-<script src="charts.js?v=20261207g"></script>
-<script src="app.js?v=20261207g"></script>
+<script src="engine.js?v=20261214a"></script>
+<script src="mapper.js?v=20261214a"></script>
+<script src="backend.js?v=20261214a"></script>
+<script src="charts.js?v=20261214a"></script>
+<script src="app.js?v=20261214a"></script>
 </body>
 </html>

@@ -336,7 +336,7 @@ dialog label { display: grid; gap: 5px; font-size: 12px; font-weight: 600; color
   .theme-btn span { display: none; }
   .theme-btn { padding: 8px; }
   /* bottom navigation bar */
-  .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; margin: 0; display: grid; grid-template-columns: repeat(4, 1fr);
+  .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr);
     background: var(--side); border-top: 1px solid #1e2a48; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); }
   .nav button { flex-direction: column; gap: 3px; justify-content: center; font-size: 11.5px; padding: 6px 4px; }
   .main { padding: 14px 12px 90px; gap: 12px; }
@@ -463,3 +463,31 @@ details.more > * + * { margin-top: 14px; }
 .whatif-sw { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px; font-size: 12.5px; }
 .fc-body.loading { opacity: .55; transition: opacity .15s; pointer-events: none; }
 @media (max-width: 860px) { .nav .step { display: none; } }
+
+/* simpler layout (Dec 2026): header tools, pop-up menus, Portfolio "⋯" panel */
+.head-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.head-tools .hz { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); font-weight: 600;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 5px 10px; }
+.head-tools .hz input { width: 56px; }
+.pop-wrap { position: relative; display: inline-block; }
+.pop { position: absolute; z-index: 30; top: calc(100% + 6px); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 12px; box-shadow: var(--shadow); padding: 10px; min-width: 260px; }
+.pop.opts { right: 0; display: grid; gap: 12px; padding: 14px 16px; min-width: 300px; }
+.pop.add-menu { left: 0; display: grid; gap: 2px; min-width: 320px; }
+.add-menu button { display: grid; gap: 2px; text-align: left; background: none; border: 0; border-radius: 8px; padding: 8px 10px;
+  font: inherit; color: var(--ink); cursor: pointer; }
+.add-menu button:hover { background: var(--line-soft); }
+.add-menu small { color: var(--muted); font-size: 12px; }
+.more-panel { display: grid; gap: 18px; }
+.more-sec { display: grid; gap: 8px; }
+.more-sec + .more-sec { border-top: 1px solid var(--line-soft); padding-top: 16px; }
+.more-sec h3 { margin: 0; font-size: 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.more-sec h3 .muted { font-weight: 500; font-size: 12px; }
+#plan-card .card-head { flex-wrap: wrap; }
+.plan-row .switch { align-self: center; }
+#top-positions { margin-top: 12px; }
+@media (max-width: 860px) {
+  .head-tools { width: 100%; }
+  .pop.opts { right: auto; left: 0; }
+  .pop.add-menu { min-width: 280px; }
+}
