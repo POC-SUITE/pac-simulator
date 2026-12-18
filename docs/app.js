@@ -1420,7 +1420,7 @@ async function checkAsOf() {
 function renderAsOf() {
   const st = portfolio.settings, priced = portfolio.assets.some(a => a.enabled !== false && PRICED.has(a.kind) && (+a.value || 0) > 0);
   const known = st.values_as_of, guess = portfolio.assets.map(a => a.price_date).filter(Boolean).sort().pop();
-  const r = asOf, stale = r && r.rows.length > 0;
+  const r = asOf, stale = r && r.stale;
   let html = "", warn = false;
   if (!priced) html = "";
   else if (!known) {
@@ -1451,29 +1451,56 @@ function asofClick(e) {
     portfolio.settings.values_as_of = v; if (!holdDirty) saveProfile().catch(() => {}); checkAsOf();
   } else if (b.dataset.asof === "roll") openRoll();
 }
-function openRoll() {
-  const r = asOf; if (!r || !r.rows.length) return;
+let rollData = null, rollSeq = 0;
+async function rollFetch() {
+  const st = portfolio.settings, seq = ++rollSeq;
+  const opts = { pac: $("#roll-pac").checked, day: Math.min(31, Math.max(1, parseInt($("#roll-day").value) || 1)) };
+  st.roll_pac = opts.pac; st.pac_day = opts.day;
+  $("#roll-day-wrap").classList.toggle("dim", !opts.pac);
+  const r = await api("/api/rollforward", { method: "POST", body: JSON.stringify({ portfolio: cleanPortfolio(), opts }) });
+  if (seq !== rollSeq) return;
+  rollData = r; renderRoll();
+}
+function renderRoll() {
+  const r = rollData, pac = r.pac;
   $("#roll-title").textContent = `Update to ${fmtDate(r.latest)}`;
-  $("#roll-help").textContent = `Your values are as of ${fmtDate(r.as_of || r.rows[0].from)}. ETFs, stocks and crypto follow their price since then.`;
-  const tot = k => r.rows.reduce((t, x) => t + x[k], 0);
-  $("#roll-table").innerHTML = `<thead><tr><th>Holding</th><th class="num">Before</th><th class="num">After</th><th class="num">Change</th></tr></thead>
-    <tbody>${r.rows.map(x => `<tr><td>${esc(x.name)}<div class="sym">${x.by === "units" ? "units × price on " : "price on "}${fmtDate(x.to)}</div></td>
-      <td class="num">${eur2.format(x.old)}</td><td class="num"><b>${eur2.format(x.new)}</b></td>
-      <td class="num ${cls(x.change)}">${spct(x.change)}</td></tr>`).join("")}</tbody>
-    <tfoot><tr><td>Total</td><td class="num">${eur2.format(tot("old"))}</td><td class="num"><b>${eur2.format(tot("new"))}</b></td>
-      <td class="num ${cls(tot("new") - tot("old"))}">${(tot("new") >= tot("old") ? "+" : "") + eur2.format(tot("new") - tot("old"))}</td></tr></tfoot>`;
-  $("#roll-note").innerHTML = `Cash, bonds, private markets and fixed return stay as they are. Monthly payments made since then are <b>not</b> added:
-    type them in yourself afterwards.${r.skipped.length ? `<br>Not updated (no prices): ${r.skipped.map(x => esc(x.name)).join(", ")}.` : ""}`;
+  $("#roll-help").textContent = `Your values are as of ${fmtDate(r.as_of || (r.rows[0] && r.rows[0].from) || r.latest)}. ETFs, stocks and crypto follow their price since then.`;
+  const tot = k => r.rows.reduce((t, x) => t + (x[k] || 0), 0);
+  const ch = d => `<span class="${cls(d)}">${d >= 0 ? "+" : ""}${eur2.format(d)}</span>`;
+  $("#roll-table").innerHTML = !r.rows.length ? `<tbody><tr><td class="muted">Nothing to update.</td></tr></tbody>` :
+    `<thead><tr><th>Holding</th><th class="num">Before</th><th class="num">Price move</th>${pac ? `<th class="num">+ PAC</th>` : ""}<th class="num">After</th></tr></thead>
+    <tbody>${r.rows.map(x => `<tr><td>${esc(x.name)}<div class="sym">${x.by === "none" ? "no price: value kept" : (x.by === "units" ? "units × price on " : "price on ") + fmtDate(x.to)}</div></td>
+      <td class="num">${eur2.format(x.old)}</td><td class="num">${x.by === "none" ? "–" : ch(x.moved - x.old)}</td>
+      ${pac ? `<td class="num">${x.pac_n ? `${eur2.format(x.pac_in)}<div class="sym">${x.pac_n} × ${eur.format(x.pac_in / x.pac_n)}</div>` : "–"}</td>` : ""}
+      <td class="num"><b>${eur2.format(x.new)}</b></td></tr>`).join("")}</tbody>
+    <tfoot><tr><td>Total</td><td class="num">${eur2.format(tot("old"))}</td><td class="num">${ch(r.rows.filter(x => x.by !== "none").reduce((t, x) => t + x.moved - x.old, 0))}</td>
+      ${pac ? `<td class="num">${eur2.format(tot("pac_in"))}</td>` : ""}<td class="num"><b>${eur2.format(tot("new"))}</b></td></tr></tfoot>`;
+  const day = r.day;
+  $("#roll-note").innerHTML = (pac
+    ? `Payments on day ${day} after ${fmtDate(r.as_of || r.latest)} and up to the price date are added (into ETFs and stocks at that day's price). "Paid" grows by the same amount.`
+    : `Monthly payments are not added: type them in yourself, or switch on the PAC option above.`)
+    + ` Cash, bonds, private markets and fixed return keep their value${pac ? " (plus their monthly payments)" : ""}.`
+    + (r.skipped.length ? `<br>Not updated (no prices): ${r.skipped.map(x => esc(x.name)).join(", ")}.` : "");
+  $("#roll-ok").disabled = !r.rows.length;
+}
+function openRoll() {
+  if (!asOf || !asOf.stale) return;
+  const st = portfolio.settings;
+  $("#roll-pac").checked = !!st.roll_pac;
+  $("#roll-day").value = st.pac_day || 1;
+  rollData = asOf; renderRoll();
+  rollFetch().catch(err => { $("#roll-note").textContent = err.message; });
   const dlg = $("#dlg-roll");
   dlg.returnValue = "";
-  dlg.onclose = () => { if (dlg.returnValue === "ok") applyRoll(r); };
+  dlg.onclose = () => { if (dlg.returnValue === "ok" && rollData) applyRoll(rollData); };
   dlg.showModal();
 }
 function applyRoll(r) {
   for (const x of r.rows) {
     const a = portfolio.assets.find(y => y.id === x.id); if (!a) continue;
     a.value = x.new;
-    if (x.by === "units") { a.unit_price = x.price; a.price_date = x.to; }
+    if (x.units != null) { a.units = x.units; a.unit_price = x.price; a.price_date = x.to; }
+    if (x.pac_in && a.cost_basis != null && a.cost_basis !== "") a.cost_basis = +(+a.cost_basis + x.pac_in).toFixed(2);
   }
   portfolio.settings.values_as_of = r.latest;
   renderAssets(); clearDirty(); schedule(0);
@@ -1586,7 +1613,8 @@ async function init() {
   $("#s-years").addEventListener("input", syncHorizon); $("#s-months").addEventListener("input", syncHorizon);
   initProducts();
   initPops();
-  $("#asof-hold").addEventListener("click", asofClick); $("#asof-home").addEventListener("click", asofClick);
+  $("#asof-hold").addEventListener("click", asofClick);
+  $("#roll-pac").addEventListener("change", () => rollFetch()); $("#roll-day").addEventListener("change", () => rollFetch()); $("#asof-home").addEventListener("click", asofClick);
   initPlan();
   $("#hold-discard").addEventListener("click", discardHoldings);
   window.addEventListener("beforeunload", e => { if (holdDirty) { e.preventDefault(); e.returnValue = ""; } });

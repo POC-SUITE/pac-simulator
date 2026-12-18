@@ -750,33 +750,63 @@ const ENGINE = (() => {
   // ------------------------------------------------------------ bring values up to the latest prices
   // Values were typed on a date: the profile's values_as_of (else the statement price_date).
   // ETFs, stocks and crypto move with their price since then (units × last price when units are known);
-  // cash, bonds, private markets and fixed return stay as they are. Monthly payments are NOT added.
-  function rollForward(pf) {
-    const asOf = (pf.settings || {}).values_as_of || null;
+  // cash, bonds, private markets and fixed return keep their value.
+  // opts.pac: also add the monthly payments due since then, on opts.day of each month (after the date, up to
+  // the price date). Payments into ETFs/stocks/crypto buy at that day's price and then follow it.
+  function payDates(from, to, day) {
+    const out = []; let y = +from.slice(0, 4), m = +from.slice(5, 7);
+    while (true) {
+      const dim = new Date(y, m, 0).getDate(), d = `${y}-${String(m).padStart(2, "0")}-${String(Math.min(day, dim)).padStart(2, "0")}`;
+      if (d > to) break;
+      if (d > from) out.push(d);
+      if (++m > 12) { m = 1; y++; }
+    }
+    return out;
+  }
+  function priceAt(x, date) {
+    if (date >= x.last_date) return x.last;
+    let p = null; const t = new Date(date + "T23:59:59");
+    if (x.w && x.w.p.length) for (const e of weeklyOf(x)) { if (e.d <= t) p = e.p; else break; }
+    return p;
+  }
+  function rollForward(pf, opts = {}) {
+    const asOf = (pf.settings || {}).values_as_of || null, pac = !!opts.pac, day = Math.min(31, Math.max(1, +opts.day || 1));
     const rows = [], skipped = [];
     let latest = null;
-    for (const a of pf.assets || []) {
-      if (a.enabled === false || !PRICED.has(a.kind)) continue;
+    const on = (pf.assets || []).filter(a => a.enabled !== false);
+    for (const a of on) { if (!PRICED.has(a.kind)) continue; const x = inst(a); if (x && x.last_date && (!latest || x.last_date > latest)) latest = x.last_date; }
+    for (const a of on) {
+      const v = +a.value || 0, mo = pac ? Math.max(0, +a.monthly || 0) : 0;
+      const from = asOf || a.price_date;
+      if (!PRICED.has(a.kind)) {
+        if (!mo || !from || !latest) continue;
+        const n = payDates(from, latest, day).length; if (!n) continue;
+        rows.push({ id: a.id, name: a.name, kind: a.kind, from, to: latest, old: v, moved: v, pac_n: n, pac_in: mo * n,
+          new: +(v + mo * n).toFixed(2), change: v ? mo * n / v : null, by: "none" });
+        continue;
+      }
       const x = inst(a);
-      if (!x || !x.last_date) { skipped.push({ id: a.id, name: a.name, reason: "no price data" }); continue; }
-      if (!latest || x.last_date > latest) latest = x.last_date;
-      const from = asOf || a.price_date, v = +a.value || 0;
-      if (!from || from >= x.last_date) continue;
+      if (!x || !x.last_date) { if (v || mo) skipped.push({ id: a.id, name: a.name, reason: "no price data" }); continue; }
+      if (!from || from >= x.last_date || (!v && !mo)) continue;
       // units are trusted only while units × statement price still matches the value (else the value was retyped)
       const byUnits = +a.units > 0 && +a.unit_price > 0 && Math.abs(a.units * a.unit_price - v) <= Math.max(1, v * 0.01);
-      let p0 = null;
-      if (byUnits && a.price_date === from) p0 = +a.unit_price;
-      else if (x.w && x.w.p.length) {
-        const t = new Date(from + "T23:59:59");
-        for (const e of weeklyOf(x)) { if (e.d <= t) p0 = e.p; else break; }
+      const p0 = byUnits && a.price_date === from ? +a.unit_price : priceAt(x, from);
+      if (v && (!p0 || !(x.last > 0))) { skipped.push({ id: a.id, name: a.name, reason: "no price on " + from }); continue; }
+      const moved = !v ? 0 : byUnits ? +a.units * x.last : v * x.last / p0;
+      let pacVal = 0, pacUnits = 0, n = 0;
+      for (const d of mo ? payDates(from, x.last_date, day) : []) {
+        const p = priceAt(x, d); if (!p) continue;
+        n++; pacUnits += mo / p; pacVal += mo * x.last / p;
       }
-      if (!p0 || !(x.last > 0)) { skipped.push({ id: a.id, name: a.name, reason: "no price on " + from }); continue; }
-      const nv = byUnits ? +a.units * x.last : v * x.last / p0;
-      if (!v) continue;
-      rows.push({ id: a.id, name: a.name, kind: a.kind, from, to: x.last_date, old: +v.toFixed(2), new: +nv.toFixed(2),
-        change: v ? nv / v - 1 : null, price: x.last, by: byUnits ? "units" : "price" });
+      if (!v && !n) continue;
+      const nv = moved + pacVal;
+      rows.push({ id: a.id, name: a.name, kind: a.kind, from, to: x.last_date, old: +v.toFixed(2), moved: +moved.toFixed(2),
+        pac_n: n, pac_in: mo * n, new: +nv.toFixed(2), change: v ? nv / v - 1 : null, price: x.last,
+        by: byUnits ? "units" : "price", units: byUnits ? +(+a.units + pacUnits).toFixed(6) : null });
     }
-    return { as_of: asOf, latest, rows, skipped };
+    // the bar only offers an update when prices moved on (payments alone don't make the values old)
+    const stale = rows.some(r => r.by !== "none" && r.from < r.to);
+    return { as_of: asOf, latest, rows, skipped, stale, pac, day };
   }
 
   // ------------------------------------------------------------ search / lookup
