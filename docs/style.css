@@ -491,3 +491,11 @@ details.more > * + * { margin-top: 14px; }
   .pop.opts { right: auto; left: 0; }
   .pop.add-menu { min-width: 280px; }
 }
+
+/* values as of */
+.asof-bar { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; padding: 10px 14px; border-radius: 12px;
+  background: var(--panel); border: 1px solid var(--line); font-size: 13px; }
+.asof-bar.warn { background: color-mix(in srgb, var(--accent) 9%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
+.asof-bar input[type=date], .asof-in input[type=date] { font: inherit; padding: 4px 8px; }
+.asof-in { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+#dlg-roll { max-width: 640px; width: 92vw; }

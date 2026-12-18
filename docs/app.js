@@ -261,6 +261,7 @@ function onAssetInput(e) {
   else if (f === "proxy") a.proxy = v.trim() || "auto";
   else if (["annual_return", "volatility", "gov_share", "tax"].includes(f)) { const n = numOrNull(v); a[f] = n === null ? null : n / 100; }
   else { a[f] = numOrNull(v) ?? (f === "cost_basis" ? null : 0); if (f === "monthly") { pacState.dirty = false; renderPac(); } }
+  if (f === "value") askValueDate();
   renderTotals();
   renderRecon();
   markDirty();
@@ -387,8 +388,13 @@ function initAutocomplete() {
 // ================================================================ simulation
 function schedule(delay = 600) { clearTimeout(timer); timer = setTimeout(run, delay); }
 function markDirty() { holdDirty = true; $("#hold-bar").hidden = false; }
-function clearDirty() { holdDirty = false; $("#hold-bar").hidden = true; }
-function saveHoldings() { if (!holdDirty) return; clearDirty(); schedule(0); }   // run() saves the profile and recalculates
+function clearDirty() { holdDirty = false; $("#hold-bar").hidden = true; $("#hold-date-wrap").hidden = true; }
+function saveHoldings() {
+  if (!holdDirty) return;
+  // values were retyped: they all refer to the date in the bar (today unless changed)
+  if (!$("#hold-date-wrap").hidden && $("#hold-date").value) portfolio.settings.values_as_of = $("#hold-date").value;
+  clearDirty(); schedule(0);   // run() saves the profile and recalculates
+}
 async function discardHoldings() { clearDirty(); await loadProfile(profileId); }
 function askSaveHoldings() {
   if (confirm("You changed your holdings without saving.\n\nOK = save the changes and update the forecast\nCancel = discard them")) saveHoldings();
@@ -430,6 +436,7 @@ async function run() {
     if (!$("#tab-forecast-holdings").hidden && !$("#page-forecast").hidden) loadHoldingsForecast();
     else hfData = null;
     refreshHome(body, my);
+    checkAsOf();
   } catch (err) {
     if (my === runId) setStatus("Error: " + err.message);
   }
@@ -1398,6 +1405,81 @@ async function refreshProductsQuietly() {
   } catch (e) { /* offline: keep yesterday's prices */ }
 }
 
+// ================================================================ VALUES AS OF (date of the values you typed)
+const isoToday = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+let asOf = null;   // last /api/rollforward answer
+function askValueDate() {
+  const w = $("#hold-date-wrap");
+  if (w.hidden) { $("#hold-date").value = isoToday(); $("#hold-date").max = isoToday(); w.hidden = false; }
+}
+async function checkAsOf() {
+  try { asOf = await api("/api/rollforward", { method: "POST", body: JSON.stringify({ portfolio: cleanPortfolio() }) }); }
+  catch (e) { asOf = null; }
+  renderAsOf();
+}
+function renderAsOf() {
+  const st = portfolio.settings, priced = portfolio.assets.some(a => a.enabled !== false && PRICED.has(a.kind) && (+a.value || 0) > 0);
+  const known = st.values_as_of, guess = portfolio.assets.map(a => a.price_date).filter(Boolean).sort().pop();
+  const r = asOf, stale = r && r.rows.length > 0;
+  let html = "", warn = false;
+  if (!priced) html = "";
+  else if (!known) {
+    warn = true;
+    html = `<span>📅 <b>What date are these values from?</b> <span class="muted">e.g. the date of your broker statement</span></span>
+      <input type="date" id="asof-pick" max="${isoToday()}" value="${guess || ""}"><button class="primary small" data-asof="set">Set</button>`;
+  } else if (stale) {
+    warn = true;
+    html = `<span>📅 Values as of <b>${fmtDate(known)}</b> · prices available up to <b>${fmtDate(r.latest)}</b></span>
+      <button class="primary small" data-asof="roll">Update to ${fmtDate(r.latest)}</button><button class="link" data-asof="edit">change date</button>`;
+  } else {
+    html = `<span>📅 Values as of <b>${fmtDate(known)}</b> <span class="muted">· up to date</span></span><button class="link" data-asof="edit">change date</button>`;
+  }
+  for (const id of ["#asof-hold", "#asof-home"]) {
+    const el = $(id); el.innerHTML = html; el.classList.toggle("warn", warn);
+    el.hidden = !html || (id === "#asof-home" && !warn);
+  }
+}
+function asofClick(e) {
+  const b = e.target.closest("[data-asof]"); if (!b) return;
+  const bar = b.closest(".asof-bar");
+  if (b.dataset.asof === "edit") {
+    bar.innerHTML = `<span>📅 Values as of</span><input type="date" id="asof-pick" max="${isoToday()}" value="${portfolio.settings.values_as_of || ""}">
+      <button class="primary small" data-asof="set">Set</button><button class="link" data-asof="cancel">cancel</button>`;
+  } else if (b.dataset.asof === "cancel") renderAsOf();
+  else if (b.dataset.asof === "set") {
+    const v = $("#asof-pick", bar).value; if (!v) return;
+    portfolio.settings.values_as_of = v; if (!holdDirty) saveProfile().catch(() => {}); checkAsOf();
+  } else if (b.dataset.asof === "roll") openRoll();
+}
+function openRoll() {
+  const r = asOf; if (!r || !r.rows.length) return;
+  $("#roll-title").textContent = `Update to ${fmtDate(r.latest)}`;
+  $("#roll-help").textContent = `Your values are as of ${fmtDate(r.as_of || r.rows[0].from)}. ETFs, stocks and crypto follow their price since then.`;
+  const tot = k => r.rows.reduce((t, x) => t + x[k], 0);
+  $("#roll-table").innerHTML = `<thead><tr><th>Holding</th><th class="num">Before</th><th class="num">After</th><th class="num">Change</th></tr></thead>
+    <tbody>${r.rows.map(x => `<tr><td>${esc(x.name)}<div class="sym">${x.by === "units" ? "units × price on " : "price on "}${fmtDate(x.to)}</div></td>
+      <td class="num">${eur2.format(x.old)}</td><td class="num"><b>${eur2.format(x.new)}</b></td>
+      <td class="num ${cls(x.change)}">${spct(x.change)}</td></tr>`).join("")}</tbody>
+    <tfoot><tr><td>Total</td><td class="num">${eur2.format(tot("old"))}</td><td class="num"><b>${eur2.format(tot("new"))}</b></td>
+      <td class="num ${cls(tot("new") - tot("old"))}">${(tot("new") >= tot("old") ? "+" : "") + eur2.format(tot("new") - tot("old"))}</td></tr></tfoot>`;
+  $("#roll-note").innerHTML = `Cash, bonds, private markets and fixed return stay as they are. Monthly payments made since then are <b>not</b> added:
+    type them in yourself afterwards.${r.skipped.length ? `<br>Not updated (no prices): ${r.skipped.map(x => esc(x.name)).join(", ")}.` : ""}`;
+  const dlg = $("#dlg-roll");
+  dlg.returnValue = "";
+  dlg.onclose = () => { if (dlg.returnValue === "ok") applyRoll(r); };
+  dlg.showModal();
+}
+function applyRoll(r) {
+  for (const x of r.rows) {
+    const a = portfolio.assets.find(y => y.id === x.id); if (!a) continue;
+    a.value = x.new;
+    if (x.by === "units") { a.unit_price = x.price; a.price_date = x.to; }
+  }
+  portfolio.settings.values_as_of = r.latest;
+  renderAssets(); clearDirty(); schedule(0);
+  setStatus(`Values updated to ${fmtDate(r.latest)}`);
+}
+
 // ================================================================ GOAL PLANNER (dashboard)
 let planSeq = 0, lastPlan = null;
 let planMode = "need";
@@ -1504,6 +1586,7 @@ async function init() {
   $("#s-years").addEventListener("input", syncHorizon); $("#s-months").addEventListener("input", syncHorizon);
   initProducts();
   initPops();
+  $("#asof-hold").addEventListener("click", asofClick); $("#asof-home").addEventListener("click", asofClick);
   initPlan();
   $("#hold-discard").addEventListener("click", discardHoldings);
   window.addEventListener("beforeunload", e => { if (holdDirty) { e.preventDefault(); e.returnValue = ""; } });

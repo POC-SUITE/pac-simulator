@@ -747,6 +747,38 @@ const ENGINE = (() => {
     return out;
   }
 
+  // ------------------------------------------------------------ bring values up to the latest prices
+  // Values were typed on a date: the profile's values_as_of (else the statement price_date).
+  // ETFs, stocks and crypto move with their price since then (units × last price when units are known);
+  // cash, bonds, private markets and fixed return stay as they are. Monthly payments are NOT added.
+  function rollForward(pf) {
+    const asOf = (pf.settings || {}).values_as_of || null;
+    const rows = [], skipped = [];
+    let latest = null;
+    for (const a of pf.assets || []) {
+      if (a.enabled === false || !PRICED.has(a.kind)) continue;
+      const x = inst(a);
+      if (!x || !x.last_date) { skipped.push({ id: a.id, name: a.name, reason: "no price data" }); continue; }
+      if (!latest || x.last_date > latest) latest = x.last_date;
+      const from = asOf || a.price_date, v = +a.value || 0;
+      if (!from || from >= x.last_date) continue;
+      // units are trusted only while units × statement price still matches the value (else the value was retyped)
+      const byUnits = +a.units > 0 && +a.unit_price > 0 && Math.abs(a.units * a.unit_price - v) <= Math.max(1, v * 0.01);
+      let p0 = null;
+      if (byUnits && a.price_date === from) p0 = +a.unit_price;
+      else if (x.w && x.w.p.length) {
+        const t = new Date(from + "T23:59:59");
+        for (const e of weeklyOf(x)) { if (e.d <= t) p0 = e.p; else break; }
+      }
+      if (!p0 || !(x.last > 0)) { skipped.push({ id: a.id, name: a.name, reason: "no price on " + from }); continue; }
+      const nv = byUnits ? +a.units * x.last : v * x.last / p0;
+      if (!v) continue;
+      rows.push({ id: a.id, name: a.name, kind: a.kind, from, to: x.last_date, old: +v.toFixed(2), new: +nv.toFixed(2),
+        change: v ? nv / v - 1 : null, price: x.last, by: byUnits ? "units" : "price" });
+    }
+    return { as_of: asOf, latest, rows, skipped };
+  }
+
   // ------------------------------------------------------------ search / lookup
   function search(q, limit = 10) {
     q = (q || "").trim(); if (q.length < 2) return [];
@@ -763,5 +795,5 @@ const ENGINE = (() => {
     e.notMapped = true; throw e;
   }
 
-  return { load, dataUrl, setCustom, isBase, pack, planGoal, simulate, pastValue, analyze, exposure, holding, holdingsForecast, holdingForecast, search, resolve, prepare, PRICED };
+  return { load, dataUrl, setCustom, isBase, pack, planGoal, simulate, pastValue, analyze, exposure, holding, holdingsForecast, holdingForecast, rollForward, search, resolve, prepare, PRICED };
 })();

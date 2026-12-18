@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="PAC Simulator">
-<link rel="stylesheet" href="style.css?v=20261214a">
+<link rel="stylesheet" href="style.css?v=20261218a">
 <script>document.documentElement.dataset.theme = localStorage.getItem("theme") || "light";</script>
 </head>
 <body>
@@ -69,6 +69,7 @@
     </div>
   </header>
 
+  <div class="asof-bar" id="asof-home" hidden></div>
   <div class="kpis kpis-4" id="home-kpis"></div>
 
   <div class="grid-1-1">
@@ -291,8 +292,10 @@
     </div>
   </div>
 
+  <div class="asof-bar" id="asof-hold" hidden></div>
   <div class="hold-bar" id="hold-bar" hidden>
     <span><b>Unsaved changes</b> · the forecast updates when you save</span>
+    <label class="asof-in" id="hold-date-wrap" hidden title="The date the values you typed refer to (e.g. the date of your broker statement)">Values as of <input type="date" id="hold-date"></label>
     <button class="ghost small" id="hold-discard">Discard</button>
     <button class="primary small" id="hold-save">Save changes</button>
   </div>
@@ -353,6 +356,19 @@
   </form>
 </dialog>
 
+<dialog id="dlg-roll">
+  <form method="dialog">
+    <h3 id="roll-title">Update to today's prices</h3>
+    <p class="muted" id="roll-help"></p>
+    <div class="table-wrap"><table class="grid" id="roll-table"></table></div>
+    <p class="note" id="roll-note"></p>
+    <div class="dlg-actions">
+      <button value="cancel" class="ghost" formnovalidate>Cancel</button>
+      <button value="ok" class="primary" id="roll-ok">Update</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="dlg-report">
   <form method="dialog">
     <h3 id="rep-title">Import done</h3>
@@ -392,10 +408,10 @@
 </dialog>
 
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="engine.js?v=20261214a"></script>
-<script src="mapper.js?v=20261214a"></script>
-<script src="backend.js?v=20261214a"></script>
-<script src="charts.js?v=20261214a"></script>
-<script src="app.js?v=20261214a"></script>
+<script src="engine.js?v=20261218a"></script>
+<script src="mapper.js?v=20261218a"></script>
+<script src="backend.js?v=20261218a"></script>
+<script src="charts.js?v=20261218a"></script>
+<script src="app.js?v=20261218a"></script>
 </body>
 </html>

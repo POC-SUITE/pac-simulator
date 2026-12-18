@@ -408,6 +408,7 @@ const BACKEND = (() => {
       if (method === "PUT") { if (body.url) await MAPPER.test(body.url); MAPPER.setBridge(body.url || ""); }
       return { url: MAPPER.bridge() };
     }
+    if (route === "/api/rollforward") return ENGINE.rollForward(body.portfolio || {});
     if (route === "/api/search") return ENGINE.search(q.get("q"));
     if (route === "/api/resolve") return ENGINE.resolve(q.get("q"));
     if (route === "/api/simulate") {
